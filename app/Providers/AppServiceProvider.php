@@ -33,6 +33,9 @@ class AppServiceProvider extends ServiceProvider
             ];
         });
 
+        RateLimiter::for('crm-mfa-enrollment', fn (Request $request) =>
+            Limit::perMinute(5)->by((string) $request->user()->getAuthIdentifier()));
+
         RateLimiter::for('crm-mfa', fn (Request $request) => [
             Limit::perMinute(30)->by('ip:'.$request->ip()),
             Limit::perMinute(5)->by('account:'.$request->session()->get('pending_mfa.user_id', 'guest:'.$request->ip())),

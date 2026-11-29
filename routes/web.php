@@ -57,6 +57,11 @@ $registerRoutes = function () {
         ->middleware('auth')
         ->name('logout');
 
+    Route::middleware(['auth', 'active-user'])->group(function () {
+        Route::get('/account/security', [AuthController::class, 'security'])->name('account.security');
+        Route::post('/account/security', [AuthController::class, 'enroll'])->middleware('throttle:crm-mfa-enrollment')->name('account.security.enroll');
+    });
+
     Route::middleware(['auth', 'active-user', 'crm-privilege'])->group(function () {
         Route::get('/walk-in-forms', [CounsellorIntakeFormController::class, 'index'])->name('counsellor-intake.index');
         Route::post('/{module}/{recordId}/notes', [RecordNotesController::class, 'save'])

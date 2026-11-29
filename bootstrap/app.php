@@ -19,6 +19,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias(['active-user' => EnsureUserIsActive::class, 'crm-privilege' => EnsureCrmPrivilege::class]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
+        $exceptions->dontFlash(['code']);
+
         $exceptions->render(function (TokenMismatchException $e, Request $request) {
             return redirect()
                 ->route('login')

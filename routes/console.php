@@ -21,6 +21,7 @@ Artisan::command('crm:reset-mfa {email}', function () {
             'password' => Str::random(48),
             'remember_token' => Str::random(60),
             'mfa_secret' => null,
+            'mfa_opted_in' => false,
             'mfa_last_step' => null,
         ])->save();
         Password::deleteToken($user);

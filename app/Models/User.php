@@ -76,6 +76,7 @@ class User extends Authenticatable
             'include_in_round_robin' => 'boolean',
             'is_active' => 'boolean',
             'mfa_secret' => 'encrypted',
+            'mfa_opted_in' => 'boolean',
             'mfa_last_step' => 'integer',
         ];
     }
@@ -93,6 +94,16 @@ class User extends Authenticatable
     public function hasPortalAccess(): bool
     {
         return $this->is_active && $this->portal_invite_status !== 'Restrict Access';
+    }
+
+    public function requiresMfa(): bool
+    {
+        return config('auth.require_mfa') || $this->hasEnabledMfa();
+    }
+
+    public function hasEnabledMfa(): bool
+    {
+        return $this->getRawOriginal('mfa_secret') !== null && (config('auth.require_mfa') || $this->mfa_opted_in);
     }
 
     public function authenticationVersion(): string

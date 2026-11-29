@@ -19,7 +19,7 @@
                         alt="Progress Study Consultancy"
                         class="mb-5 block h-auto max-h-16 w-full max-w-[300px] object-contain object-left"
                     >
-                    <p class="mt-2 text-sm text-slate-500">{{ ($challenge ?? false) ? 'Two-step verification' : 'Sign in to continue.' }}</p>
+                    <p class="mt-2 text-sm text-slate-500">{{ ($challenge ?? false) ? ($secret !== null ? 'Set up two-step verification' : 'Two-step verification') : 'Sign in to continue.' }}</p>
                 </header>
 
                 @if (session('status'))
@@ -32,8 +32,7 @@
                     <form method="POST" action="{{ route('login.mfa.verify') }}" class="space-y-5">
                         @csrf
                         @if ($secret !== null)
-                            <p class="text-sm text-slate-700">Add PSC CRM to your authenticator app using this time-based setup key.</p>
-                            <code class="block break-all select-all rounded-md bg-slate-100 p-3 text-sm">{{ $secret }}</code>
+                            @include('auth.authenticator-setup')
                         @endif
                         <div>
                             <label for="code" class="mb-2 block text-sm font-semibold text-slate-700">Authenticator code</label>

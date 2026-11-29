@@ -96,6 +96,10 @@
                 </nav>
                 @auth
                     <div class="px-4 pb-5 text-xs text-slate-300">
+                        <a href="{{ route('account.security') }}" @if(request()->routeIs('account.security*')) aria-current="page" @endif
+                            class="mb-1 block rounded-md px-3 py-2 text-xs font-semibold hover:bg-white/10 hover:text-white">
+                            Account Security
+                        </a>
                         <form method="POST" action="{{ route('logout') }}">
                             @csrf
                             <button type="submit" class="mb-3 flex min-h-9 w-full items-center gap-3 rounded-md px-3 py-2 text-left text-xs font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white">

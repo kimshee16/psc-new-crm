@@ -20,7 +20,7 @@ class EnsureUserIsActive
         }
 
         if ($request->user()) {
-            if (config('auth.require_mfa') && ! hash_equals(
+            if ($request->user()->requiresMfa() && ! hash_equals(
                 $request->user()->authenticationVersion(),
                 (string) $request->session()->get('mfa_verified'),
             )) {
