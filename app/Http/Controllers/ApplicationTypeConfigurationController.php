@@ -165,9 +165,52 @@ class ApplicationTypeConfigurationController extends Controller
             $attributes['defaults'] = $defaults + ['migration_agent_id' => isset($data['migration_agent_id']) ? (int) $data['migration_agent_id'] : null];
             $attributes['checkpoint_ids'] = array_map('intval', $data['checkpoint_ids'] ?? []);
         }
-        ApplicationTypeSetting::query()->updateOrCreate(['category' => $category], $attributes);
+        DB::transaction(function () use ($category, $attributes): void {
+            ApplicationTypeSetting::query()->firstOrCreate(['category' => $category], [
+                'tabs' => ApplicationTypeSetting::defaultTabs($category),
+            ]);
+            $setting = ApplicationTypeSetting::query()->where('category', $category)->lockForUpdate()->firstOrFail();
+            $previousTabs = $setting->tabs ?? ApplicationTypeSetting::defaultTabs($category);
+            $addedTabs = array_diff($attributes['tabs'], $previousTabs);
+            $removedTabs = array_diff($previousTabs, $attributes['tabs']);
+            $previousDefaults = $setting->defaults ?? [];
+            $changedDefaults = array_filter($attributes['defaults'] ?? [],
+                fn ($value, $key) => $value !== ($previousDefaults[$key] ?? (is_array($value) ? [] : null)),
+                ARRAY_FILTER_USE_BOTH);
+            $checkpointsChanged = isset($attributes['checkpoint_ids'])
+                && $attributes['checkpoint_ids'] !== ($setting->checkpoint_ids ?? []);
 
-        return $this->saved('Application type settings were saved.');
+            $setting->update($attributes);
+            if (! $addedTabs && ! $removedTabs && ! $changedDefaults && ! $checkpointsChanged) {
+                return;
+            }
+
+            $workflows = ApplicationWorkflow::query()->where('category', $category)
+                ->orderBy('id')->lockForUpdate()->get();
+            foreach ($workflows as $workflow) {
+                if (isset($workflow->defaults['tabs']) && ($addedTabs || $removedTabs)) {
+                    $tabs = array_diff([...$workflow->defaults['tabs'], ...$addedTabs], $removedTabs);
+                    $workflow->defaults = array_replace($workflow->defaults, [
+                        'tabs' => array_keys(ApplicationTypeSetting::availableTabs($tabs)),
+                    ]);
+                }
+                if ($workflow->defaults !== null) {
+                    $workflow->defaults = array_replace($workflow->defaults,
+                        array_diff_key($changedDefaults, ['migration_agent_id' => true]));
+                }
+                if (array_key_exists('migration_agent_id', $changedDefaults)) {
+                    $workflow->migration_agent_id = $changedDefaults['migration_agent_id'];
+                }
+                if ($checkpointsChanged) {
+                    $workflow->checkpoint_ids = $attributes['checkpoint_ids'];
+                }
+                if ($workflow->isDirty()) {
+                    $workflow->save();
+                }
+            }
+        });
+
+        return $this->saved('Application type settings were saved and changes applied to its subtypes.');
     }
 
     private function saved(string $message): RedirectResponse

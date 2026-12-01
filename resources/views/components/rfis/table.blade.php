@@ -5,7 +5,7 @@
     $editRfiNotes = $access->notes(auth()->user(), 'rfis', write: true);
     $editRfi = $access->allows(auth()->user(), 'rfis', 'edit');
     $columns = \App\Support\PSC\RfiList::COLUMNS;
-    if (!$filterable) unset($columns['application_id']);
+    if (!$filterable) unset($columns['application_id'], $columns['client_name']);
 @endphp
 <div class="mt-4 overflow-x-auto" tabindex="0" role="region" aria-label="RFI table; scroll horizontally for all columns">
     <table class="rfi-table">
@@ -22,6 +22,8 @@
                     @if($filterable)
                         @if($column === 'application_id')
                             <input class="rfi-filter" type="search" name="application_id" value="{{ $filters['application_id'] ?? '' }}" maxlength="80" placeholder="Search ID" aria-label="Search Application ID">
+                        @elseif($column === 'client_name')
+                            <input class="rfi-filter" type="search" name="client_name" value="{{ $filters['client_name'] ?? '' }}" maxlength="255" placeholder="Search name" aria-label="Search Client Name">
                         @elseif(in_array($column, ['request_type', 'status', 'officer']))
                             @php
                                 $key = $column === 'officer' ? 'assigned_to_user_id' : $column;
@@ -49,6 +51,7 @@
                         @else {{ str_pad((string) $rfi->application_id, 5, '0', STR_PAD_LEFT) }} @endif
                     </td>@endif
                     <td class="font-medium">{{ $rfi->request_type === 'Other' ? 'Other: ' : '' }}{{ $rfi->request_label }}</td>
+                    @if($filterable)<td>{{ filled($rfi->client_name) ? $rfi->client_name : '—' }}</td>@endif
                     <td class="whitespace-nowrap">{{ $rfi->received_date?->format('d/m/Y') ?? '—' }}</td>
                     <td class="whitespace-nowrap {{ $rfi->status !== 'Closed' && $rfi->due_date?->isBefore(today()) ? 'font-semibold text-red-700' : '' }}">{{ $rfi->due_date?->format('d/m/Y') ?? '—' }}</td>
                     <td><span class="rounded-full px-2 py-1 text-xs {{ $rfi->status === 'Closed' ? 'bg-green-100 text-green-800' : 'bg-slate-100 text-slate-700' }}">{{ $rfi->status }}</span></td>

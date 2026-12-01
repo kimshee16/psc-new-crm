@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Application;
 use App\Models\ApplicationRfi;
+use App\Models\Client;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -121,6 +122,30 @@ class RfisPageTest extends TestCase
         $this->assertStringNotContainsString('rfis/request.pdf', $csv);
         $this->assertStringNotContainsString('Closed', $csv);
         $this->travelBack();
+    }
+
+    public function test_client_name_can_be_searched_sorted_and_exported(): void
+    {
+        $user = User::factory()->create();
+        $clientFields = ['mobile' => '', 'email' => '', 'nationality' => '', 'current_location' => '',
+            'admin_office' => 'Sydney', 'primary_counsellor' => $user->name];
+        $zoe = Client::create($clientFields + ['client_id' => 2001, 'first_name' => 'Zoe', 'middle_name' => 'Ann', 'surname' => 'Rivera']);
+        $ana = Client::create($clientFields + ['client_id' => 2002, 'first_name' => 'Ana', 'surname' => 'Santos']);
+        $zoeRfi = $this->rfi(Application::create(['category' => 'Visa', 'client_id' => $zoe->id]), $user);
+        $anaRfi = $this->rfi(Application::create(['category' => 'Visa', 'client_id' => $ana->id]), $user);
+
+        $this->actingAs($user)->get(route('rfis', ['sort' => 'client_name']))->assertOk()
+            ->assertSeeInOrder(['Request Type', 'Client Name', 'Date received'])
+            ->assertViewHas('rfis', fn ($rows) => $rows->pluck('id')->all() === [$anaRfi->id, $zoeRfi->id]);
+        $filters = ['client_name' => 'ANN rivera'];
+        $this->get(route('rfis', $filters))->assertOk()->assertSee('Zoe Ann Rivera')
+            ->assertViewHas('rfis', fn ($rows) => $rows->pluck('id')->all() === [$zoeRfi->id]);
+        $csv = $this->get(route('rfis.export', $filters))->assertOk()->streamedContent();
+        $this->assertStringContainsString('"Request Type","Client Name"', $csv);
+        $this->assertStringContainsString('Zoe Ann Rivera', $csv);
+        $this->assertStringNotContainsString('Ana Santos', $csv);
+        $this->get(route('rfis', ['client_name' => '%']))
+            ->assertViewHas('rfis', fn ($rows) => $rows->total() === 0);
     }
 
     public function test_invalid_filters_cannot_change_sort_sql_or_access(): void

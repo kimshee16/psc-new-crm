@@ -179,7 +179,7 @@ class RfisController extends Controller
             fwrite($handle, "\xEF\xBB\xBF");
             fputcsv($handle, array_values(RfiList::COLUMNS), ',', '"', '');
             foreach ($query->lazy(250) as $rfi) {
-                $values = [str_pad((string) $rfi->application_id, 5, '0', STR_PAD_LEFT), $rfi->request_label,
+                $values = [str_pad((string) $rfi->application_id, 5, '0', STR_PAD_LEFT), $rfi->request_label, $rfi->client_name,
                     $rfi->received_date?->format('d/m/Y'), $rfi->due_date?->format('d/m/Y'), $rfi->status,
                     $rfi->officer?->name, $rfi->request_letter_name, $rfi->lodged_date?->format('d/m/Y'),
                     $rfi->proof_of_lodgement_name, $showNotes ? $rfi->notes : null];
@@ -196,7 +196,7 @@ class RfisController extends Controller
 
     private function filters(Request $request): array
     {
-        $rules = ['application_id' => ['nullable', 'string', 'max:80'], 'display_closed' => ['nullable', 'boolean'],
+        $rules = ['application_id' => ['nullable', 'string', 'max:80'], 'client_name' => ['nullable', 'string', 'max:255'], 'display_closed' => ['nullable', 'boolean'],
             'request_type' => ['nullable', 'array', 'max:5'], 'request_type.*' => ['required', Rule::in(ApplicationRfi::TYPES), 'distinct'],
             'status' => ['nullable', 'array', 'max:5'], 'status.*' => ['required', Rule::in(ApplicationRfi::STATUSES), 'distinct'],
             'assigned_to_user_id' => ['nullable', 'array', 'max:500'], 'assigned_to_user_id.*' => ['required', 'integer', 'distinct'],

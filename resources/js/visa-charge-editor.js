@@ -33,13 +33,16 @@ function visaChargeEditor(initial, amounts, today, endpoint, token) {
 
     return {
         groups: original(), editing: false, currentOnly: true, saving: false, error: '',
-        bulkOpen: false, bulkDate: '', bulkEffective: '',
+        bulkOpen: false, bulkDate: '',
         variations: group => group.rows.some(row => row.variation || row.name),
         needsDate: row => row.locked || amounts.some(field => Number(row[field]) > 0),
         dateLabel: date => date ? date.split('-').reverse().join('/') : '—',
         money: amount => Number(amount) > 0 ? currency.format(amount) : '—',
-        visibleRows(group) {
-            if (this.editing) return group.rows;
+        get hasBulkRows() {
+            return this.groups.some(group => group.rows.some(row => row.bulk));
+        },
+        visibleRows(group, bulk) {
+            if (this.editing) return group.rows.filter(row => Boolean(row.bulk) === bulk);
             return this.currentOnly ? current(group.rows, today) : sorted(group.rows);
         },
         addVariation(group) {
@@ -52,7 +55,7 @@ function visaChargeEditor(initial, amounts, today, endpoint, token) {
             group.rows.splice(group.rows.indexOf(row), 0, makeRow({ ...row, effective, locked: true, bulk }));
         },
         remove(group, row) {
-            if (confirm('Delete this variation price? Prices already saved to applications will be kept.')) {
+            if (row.bulk || confirm('Delete this variation price? Prices already saved to applications will be kept.')) {
                 group.rows.splice(group.rows.indexOf(row), 1);
             }
         },
@@ -65,13 +68,12 @@ function visaChargeEditor(initial, amounts, today, endpoint, token) {
                     }
                 }
             }
-            this.bulkEffective = date;
             this.bulkOpen = false;
         },
         cancel() {
             this.groups = original();
             this.editing = this.bulkOpen = false;
-            this.bulkDate = this.bulkEffective = this.error = '';
+            this.bulkDate = this.error = '';
         },
         validationError() {
             if (!this.editing) return '';

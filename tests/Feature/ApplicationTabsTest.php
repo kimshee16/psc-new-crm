@@ -136,6 +136,29 @@ class ApplicationTabsTest extends TestCase
         }
     }
 
+    public function test_type_changes_propagate_to_subtypes_and_preserve_unrelated_overrides(): void
+    {
+        $admin = User::factory()->create(['account_type' => 'Admin']);
+        ApplicationTypeSetting::create(['category' => 'Visa', 'tabs' => ['tasks', 'forms'],
+            'defaults' => ['service_agreement_id' => 7, 'email_templates' => ['Welcome']]]);
+        $one = ApplicationWorkflow::create(['category' => 'Visa', 'name' => 'First']);
+        $one->forceFill(['defaults' => ['tabs' => ['tasks', 'forms', 'payments'], 'email_templates' => ['Subtype welcome']]])->save();
+        $two = ApplicationWorkflow::create(['category' => 'Visa', 'name' => 'Second']);
+        $other = ApplicationWorkflow::create(['category' => 'Study', 'name' => 'Other']);
+        $other->forceFill(['defaults' => ['tabs' => ['forms']]])->save();
+
+        $this->actingAs($admin)->patch(route('configuration.application-types.update'), [
+            'category' => 'Visa', 'mode' => 'type', 'tabs' => ['tasks', 'notes'],
+            'service_agreement_id' => 8, 'email_templates' => 'Welcome',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame(['notes', 'tasks', 'payments'], $one->refresh()->defaults['tabs']);
+        $this->assertSame(8, $one->defaults['service_agreement_id']);
+        $this->assertSame(['Subtype welcome'], $one->defaults['email_templates']);
+        $this->assertSame(['notes', 'tasks'], array_keys(ApplicationTypeSetting::tabsFor('Visa', workflow: $two->refresh())));
+        $this->assertSame(['forms'], $other->refresh()->defaults['tabs']);
+    }
+
     public function test_subtype_copies_defaults_and_can_override_them_including_tabs(): void
     {
         $admin = User::factory()->create(['account_type' => 'Admin']);

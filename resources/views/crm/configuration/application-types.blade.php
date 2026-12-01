@@ -1,6 +1,6 @@
 <section aria-labelledby="application-types-heading">
     <h2 id="application-types-heading" class="text-lg font-bold">Application Types</h2>
-    <p class="mt-2 mb-5 text-sm text-slate-600">Choose the tabs shown for each type. New subtypes copy their type's settings and can customise or reset each section.</p>
+    <p class="mt-2 mb-5 text-sm text-slate-600">Choose the tabs shown for each type. Changes to type settings apply to its subtypes, which can customise or reset each section.</p>
     <div class="grid gap-4">
         @foreach ($applicationTypes as $category => $label)
             @php
@@ -31,7 +31,7 @@
                             @endforeach
                         </div>
                     </fieldset>
-                    <div><button type="submit" class="config-action config-primary">Save type settings</button></div>
+                    <div><button type="submit" class="config-action config-save">Save type settings</button></div>
                 </form>
 
                 <h3 class="mt-6 mb-3 border-t border-slate-200 pt-4 font-semibold">Subtypes</h3>
@@ -87,7 +87,7 @@
                                     <button type="submit" form="{{ $resetForm }}" name="section" value="tabs" class="mt-1 text-sm underline">Reset tabs to type default</button>
                                 @endif
                             </fieldset>
-                            <div><button type="submit" class="config-action config-primary">Save subtype settings</button></div>
+                            <div><button type="submit" class="config-action config-save">Save subtype settings</button></div>
                         </form>
                         <form id="{{ $resetForm }}" method="POST" action="{{ route('configuration.application-types.update') }}">
                             @csrf

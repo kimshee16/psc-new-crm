@@ -9,12 +9,12 @@ use Illuminate\Support\Facades\DB;
 
 class RfiList
 {
-    public const COLUMNS = ['application_id' => 'Application ID', 'request_type' => 'Request Type',
+    public const COLUMNS = ['application_id' => 'Application ID', 'request_type' => 'Request Type', 'client_name' => 'Client Name',
         'received_date' => 'Date received', 'due_date' => 'Response due date', 'status' => 'Status',
         'officer' => 'Assigned officer', 'request_letter' => 'Request letter', 'lodged_date' => 'Date lodged',
         'proof_of_lodgement' => 'Proof of lodgement', 'notes' => 'Notes'];
 
-    public const SORTABLE = ['application_id', 'request_type', 'received_date', 'due_date', 'status', 'officer', 'lodged_date'];
+    public const SORTABLE = ['application_id', 'request_type', 'client_name', 'received_date', 'due_date', 'status', 'officer', 'lodged_date'];
 
     public function visible(User $user): Builder
     {
@@ -25,7 +25,18 @@ class RfiList
 
     public function filtered(User $user, array $filters): Builder
     {
-        $query = $this->visible($user)->with(['application', 'officer']);
+        $name = ApplicationList::clientNameExpression();
+        $clientName = DB::table('applications')
+            ->leftJoin('clients', 'clients.id', '=', 'applications.client_id')
+            ->leftJoin('organisations', 'organisations.id', '=', 'applications.organisation_id')
+            ->whereColumn('applications.id', 'application_activities.application_id');
+        $query = $this->visible($user)->with(['application', 'officer'])
+            ->select('application_activities.*')
+            ->addSelect(['client_name' => (clone $clientName)->selectRaw("COALESCE(organisations.name, $name)")]);
+        if (filled($filters['client_name'] ?? null)) {
+            $searchName = (clone $clientName)->selectRaw("LOWER(COALESCE(organisations.name, $name))");
+            $query->whereRaw('('.$searchName->toSql().") LIKE ? ESCAPE '!'", [$this->pattern($filters['client_name'])]);
+        }
         if (empty($filters['display_closed'])) {
             $query->outstanding();
         }
@@ -63,6 +74,8 @@ class RfiList
         $direction = $filters['direction'] ?? 'asc';
         if ($sort === 'officer') {
             $query->orderBy(User::select('name')->whereColumn('users.id', 'application_activities.assigned_to_user_id'), $direction);
+        } elseif ($sort === 'client_name') {
+            $query->orderBy($sort, $direction);
         } else {
             $query->orderByRaw('CASE WHEN '.$sort.' IS NULL THEN 1 ELSE 0 END')->orderBy($sort, $direction);
         }

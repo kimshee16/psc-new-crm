@@ -41,7 +41,7 @@
                     } }}</th>
                 </tr>
             </thead>
-            <tbody class="divide-y divide-slate-200">
+            <tbody @class(['divide-y divide-slate-200', 'bg-white' => $hasDocumentTypes])>
                 @forelse ($applicationCatalogs->get($catalog, collect()) as $entry)
                     <tr>
                         @if ($hasDocumentTypes)

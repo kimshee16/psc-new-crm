@@ -194,6 +194,16 @@
             background: #dff2f8;
         }
 
+        .config-save {
+            border: 1px solid #1e293b;
+            background: #1e293b;
+            color: #fff;
+        }
+
+        .config-save:hover {
+            background: #334155;
+        }
+
         .config-danger {
             border: 1px solid #fecaca;
             background: #fff;

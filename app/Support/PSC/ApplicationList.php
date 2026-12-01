@@ -17,12 +17,17 @@ class ApplicationList
         'secondary_counsellor' => 'Secondary counsellor', 'migration_agent' => 'Migration agent',
     ];
 
-    public function rows(User $user, bool $activeOnly = true): Builder
+    public static function clientNameExpression(): string
     {
         $nameParts = ['TRIM(clients.first_name)', "NULLIF(TRIM(clients.middle_name), '')", "NULLIF(TRIM(clients.surname), '')"];
-        $name = DB::getDriverName() === 'sqlite'
+        return DB::getDriverName() === 'sqlite'
             ? "TRIM({$nameParts[0]} || COALESCE(' ' || {$nameParts[1]}, '') || COALESCE(' ' || {$nameParts[2]}, ''))"
             : 'CONCAT_WS(\' \', '.implode(', ', $nameParts).')';
+    }
+
+    public function rows(User $user, bool $activeOnly = true): Builder
+    {
+        $name = self::clientNameExpression();
 
         $query = Application::query()->assignedTo($user)
             ->leftJoin('clients', 'clients.id', '=', 'applications.client_id')
