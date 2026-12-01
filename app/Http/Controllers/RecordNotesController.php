@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Application;
-use App\Models\Client;
 use App\Support\PSC\RecordNotes;
 use App\Support\PSC\CrmAccess;
 use Illuminate\Http\JsonResponse;
@@ -19,24 +18,36 @@ class RecordNotesController extends Controller
             'applications' => Application::query()->assignedTo($request->user())->findOrFail($recordId),
             default => abort(404),
         };
+        $access = app(CrmAccess::class);
+        abort_unless($access->notes($request->user(), $module, write: true), 403);
+
         $action = match ($request->method()) {
-            'POST' => 'store', 'PATCH' => 'update', 'DELETE' => 'destroy',
+            'POST' => 'store', 'PATCH' => $request->has('pinned') ? 'pin' : 'update', 'DELETE' => 'destroy',
         };
         $data = $request->validate([
             'version' => ['required', 'string', 'size:64'],
-            'body' => [$action === 'destroy' ? 'nullable' : 'required', 'string', 'max:10000'],
+            'body' => [in_array($action, ['store', 'update'], true) ? 'required' : 'nullable', 'string', 'max:10000'],
+            'source' => ['sometimes', 'string', 'max:50'],
+            'pinned' => [$action === 'pin' ? 'required' : 'sometimes', 'boolean'],
         ]);
+        $source = $data['source'] ?? 'record';
+        $scopedPanel = $module !== 'leads';
         $owner = $notes->owner($record);
-        $sharedClient = ! $owner->is($record);
-        if ($owner instanceof Client) {
-            abort_unless(app(CrmAccess::class)->notes($request->user(), 'clients', write: true), 403);
-            abort_unless(app(ClientsController::class)->canManageNotes($owner, $request->user()), 403);
+        if ($source !== 'record') {
+            abort_unless($scopedPanel && $action === 'update', 404);
+            $owner = $notes->sources($record, $request->user())[$source] ?? abort(404);
         }
-        $owner = $notes->mutate($owner, $request->user(), $data['version'], $action, $noteId, $data['body'] ?? null);
+        if ($action === 'pin') {
+            abort_unless($module === 'clients' && $source === 'record', 403);
+        }
+        abort_unless($notes->canEdit($owner, $request->user()), 403);
+        $saved = $notes->mutate($owner, $request->user(), $data['version'], $action, $noteId,
+            $data['body'] ?? null, $request->boolean('pinned'), $source === 'client');
+        $panel = $scopedPanel ? $record->refresh() : $saved;
 
         return response()->json(['html' => view('components.record-notes', [
-            'stored' => $owner->notes, 'module' => $module, 'recordId' => $recordId, 'editable' => true,
-            'sharedClient' => $sharedClient,
+            'stored' => $panel->notes, 'module' => $module, 'recordId' => $recordId, 'editable' => true,
+            'panelRecord' => $scopedPanel ? $panel : null, 'sharedClient' => ! $scopedPanel && ! $saved->is($record),
             'notice' => $action === 'destroy' ? 'Note removed.' : 'Note saved.',
         ])->render()]);
     }

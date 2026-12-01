@@ -73,12 +73,12 @@ class ApplicationTabsTest extends TestCase
         foreach (array_keys(ApplicationTypeSetting::types()) as $category) {
             $application = $this->application($user, $category);
             $response = $this->get(route('applications.show', $application))->assertOk()
-                ->assertViewHas('applicationTabs', ApplicationTypeSetting::tabsFor($category))
-                ->assertViewHas('activeApplicationTab', $category === 'Nomination' ? 'notes' : 'tasks')
-                ->assertSee('Application Notes')->assertSee('Add Note');
+                ->assertViewHas('applicationTabs', ['notes' => 'Notes'] + ApplicationTypeSetting::tabsFor($category))
+                ->assertViewHas('activeApplicationTab', 'notes')
+                ->assertSee('Add Note');
             $this->assertSame(1, substr_count($response->getContent(), 'class="record-notes '));
             $this->get(route('applications.show', ['application' => $application, 'tab' => 'tasks']))
-                ->assertOk()->assertSee('Application Notes')->assertSee('Add Note');
+                ->assertOk()->assertDontSee('data-record-notes data-version', false);
         }
 
         foreach (ApplicationTypeSetting::tabsFor('SBS') as $key => $label) {
@@ -111,13 +111,13 @@ class ApplicationTabsTest extends TestCase
         $this->assertSame(['rfi', 'forms'], ApplicationTypeSetting::firstOrFail()->tabs);
         foreach ([$existing, $this->application($admin)] as $application) {
             $this->get(route('applications.show', $application))->assertOk()
-                ->assertViewHas('applicationTabs', ['rfi' => 'RFI', 'forms' => 'Forms'])
-                ->assertViewHas('activeApplicationTab', 'rfi')
+                ->assertViewHas('applicationTabs', ['notes' => 'Notes', 'rfi' => 'RFI', 'forms' => 'Forms'])
+                ->assertViewHas('activeApplicationTab', 'notes')
                 ->assertDontSee('id="application-tab-tasks"', false)
                 ->assertDontSee('id="application-tab-payments"', false);
         }
         $this->get(route('applications.show', $visa))->assertOk()
-            ->assertViewHas('applicationTabs', ApplicationTypeSetting::tabsFor('Visa'));
+            ->assertViewHas('applicationTabs', ['notes' => 'Notes'] + ApplicationTypeSetting::tabsFor('Visa'));
         $this->get(route('configuration', ['tab' => 'application-types']))->assertOk()
             ->assertViewHas('applicationTypeSettings', fn ($settings) => $settings['Study']->tabs === ['rfi', 'forms']);
     }
@@ -130,8 +130,8 @@ class ApplicationTabsTest extends TestCase
 
         foreach (['tasks', 'unknown', ['quotes']] as $tab) {
             $this->actingAs($user)->get(route('applications.show', ['application' => $application, 'tab' => $tab]))
-                ->assertOk()->assertViewHas('activeApplicationTab', 'quotes')
-                ->assertSee('Quotes content is work in progress.')
+                ->assertOk()->assertViewHas('activeApplicationTab', 'notes')
+                ->assertSee('Add Note')
                 ->assertDontSee('Tasks content is work in progress.');
         }
     }
@@ -213,7 +213,7 @@ class ApplicationTabsTest extends TestCase
         $this->assertSame(['forms' => 'Forms'], ApplicationTypeSetting::tabsFor('Study'));
     }
 
-    public function test_all_tabs_can_be_disabled_and_reenabled(): void
+    public function test_optional_tabs_can_be_disabled_and_reenabled(): void
     {
         $admin = User::factory()->create(['account_type' => 'Super Admin']);
         $application = $this->application($admin);
@@ -221,13 +221,12 @@ class ApplicationTabsTest extends TestCase
             ->assertSessionHasNoErrors();
         $this->assertSame([], ApplicationTypeSetting::firstOrFail()->tabs);
         $this->get(route('applications.show', ['application' => $application, 'tab' => 'tasks']))
-            ->assertOk()->assertViewHas('activeApplicationTab', null)
-            ->assertSee('No tabs are enabled for this application type.')
-            ->assertDontSee('aria-label="Application tabs"', false)->assertSee('Summary')->assertSee('Application Notes');
+            ->assertOk()->assertViewHas('activeApplicationTab', 'notes')
+            ->assertViewHas('applicationTabs', ['notes' => 'Notes'])->assertSee('Add Note');
         $this->patch(route('configuration.application-types.update'), ['category' => 'Study', 'tabs' => ['primary-files']])
             ->assertSessionHasNoErrors();
         $this->assertSame(1, ApplicationTypeSetting::count());
-        $this->get(route('applications.show', $application))->assertOk()
+        $this->get(route('applications.show', ['application' => $application, 'tab' => 'primary-files']))->assertOk()
             ->assertViewHas('activeApplicationTab', 'primary-files');
     }
 

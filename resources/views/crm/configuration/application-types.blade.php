@@ -1,6 +1,6 @@
 <section aria-labelledby="application-types-heading">
     <h2 id="application-types-heading" class="text-lg font-bold">Application Types</h2>
-    <p class="mt-2 mb-5 text-sm text-slate-600">Choose the tabs shown for each type. Changes to type settings apply to its subtypes, which can customise or reset each section.</p>
+    <p class="mt-2 mb-5 text-sm text-slate-600">Choose the tabs shown for each type. Notes opens first on applications for users with Notes access. Changes to type settings apply to its subtypes, which can customise or reset each section.</p>
     <div class="grid gap-4">
         @foreach ($applicationTypes as $category => $label)
             @php

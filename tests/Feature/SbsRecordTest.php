@@ -52,7 +52,7 @@ class SbsRecordTest extends TestCase
             ->assertSee('Finalised - Refused')->assertSee('Expired')->assertSee('Appealing')
             ->assertSee('Application Notes')->assertSee('Save changes')
             ->assertDontSee('name="sponsor_type"', false)->assertDontSee('name="organisation_id"', false)
-            ->assertViewHas('applicationTabs', ApplicationTypeSetting::availableTabs(ApplicationTypeSetting::SBS_TABS))
+            ->assertViewHas('applicationTabs', ['notes' => 'Notes'] + ApplicationTypeSetting::availableTabs(ApplicationTypeSetting::SBS_TABS))
             ->assertSeeInOrder(['application-tab-tasks', 'application-tab-rfi', 'application-tab-nominations', 'application-tab-payments', 'application-tab-agreements']);
         foreach (['status', 'priority', 'critical_date', 'primary_counsellor_id', 'secondary_counsellor_id',
             'migration_agent_id', 'initial_consultation', 'service_agreement', 'supporting_documents',
@@ -63,9 +63,9 @@ class SbsRecordTest extends TestCase
         $this->get(route('applications.organisation-details.edit', $sbs))->assertOk()->assertSee('sbs-record-form');
         ApplicationTypeSetting::create(['category' => 'SBS', 'tabs' => ['nominations']]);
         $this->get(route('applications.show', ['application' => $sbs, 'tab' => 'rfi']))->assertOk()
-            ->assertViewHas('activeApplicationTab', 'nominations');
+            ->assertViewHas('activeApplicationTab', 'notes');
         ApplicationTypeSetting::where('category', 'SBS')->update(['tabs' => []]);
-        $this->get(route('applications.show', $sbs))->assertOk()->assertSee('No tabs are enabled');
+        $this->get(route('applications.show', $sbs))->assertOk()->assertViewHas('applicationTabs', ['notes' => 'Notes']);
     }
 
     public function test_creation_uses_workflow_agent_and_allows_reassignment_to_eligible_staff(): void

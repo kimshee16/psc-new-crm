@@ -28,6 +28,11 @@
                     <input type="checkbox" name="sbs_required" value="1" @checked(old('sbs_required', $editingNominationSubclass?->sbs_required ?? false))>
                     <span>SBS required</span>
                 </label>
+                <label class="flex items-center gap-2 text-sm font-bold text-slate-700">
+                    <input type="hidden" name="eoi_required" value="0">
+                    <input type="checkbox" name="eoi_required" value="1" @checked(old('eoi_required', $editingNominationSubclass?->eoi_required ?? false))>
+                    <span>EOI required</span>
+                </label>
             </div>
             <div class="mt-5 flex gap-2">
                 <button type="submit" class="config-action config-primary">Save Subclass</button>
@@ -38,7 +43,7 @@
         <div class="overflow-x-auto">
             <table class="min-w-full text-left text-sm">
                 <thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr>
-                    <th scope="col">Subclass</th><th scope="col">Visa name</th><th scope="col">SBS required</th><th scope="col" class="text-right">Actions</th>
+                    <th scope="col">Subclass</th><th scope="col">Visa name</th><th scope="col">SBS required</th><th scope="col">EOI required</th><th scope="col" class="text-right">Actions</th>
                 </tr></thead>
                 <tbody class="divide-y divide-slate-100">
                     @forelse ($nominationSubclasses as $option)
@@ -46,6 +51,7 @@
                             <td>{{ $option->subclass }}</td>
                             <td>{{ isset($nominationVisaOptions[$option->subclass]) ? preg_replace('/^\d{3}\s*[-–]\s*/u', '', $nominationVisaOptions[$option->subclass]) : 'Visa name not configured' }}</td>
                             <td>{{ $option->sbs_required ? 'Y' : '' }}</td>
+                            <td>{{ $option->eoi_required ? 'Y' : '' }}</td>
                             <td><div class="config-row-actions">
                                 <a href="{{ route('configuration', ['tab' => 'nomination-subclasses', 'edit' => $option->id]) }}" class="config-action config-primary" aria-label="Edit subclass {{ $option->subclass }}">Edit</a>
                                 <form method="POST" action="{{ route('configuration.nomination-subclasses.destroy', $option) }}" onsubmit="return confirm('Remove this subclass from new nominations?')">
@@ -55,7 +61,7 @@
                             </div></td>
                         </tr>
                     @empty
-                        <tr><td colspan="4" class="py-10 text-center text-slate-500">No nomination subclasses configured. Add a subclass to make it available for nominations.</td></tr>
+                        <tr><td colspan="5" class="py-10 text-center text-slate-500">No nomination subclasses configured. Add a subclass to make it available for nominations.</td></tr>
                     @endforelse
                 </tbody>
             </table>

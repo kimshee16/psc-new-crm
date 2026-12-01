@@ -151,6 +151,45 @@ class RecordNotesTest extends TestCase
         $this->assertSame("Older\nParagraph", app(RecordNotes::class)->all($client->notes)[1]['body']);
     }
 
+    public function test_application_notes_collate_on_the_client_and_only_pinned_client_notes_are_shared(): void
+    {
+        $user = User::factory()->create(['account_type' => 'Counsellor']);
+        $records = $this->records($user);
+        $client = reset($records);
+        $application = end($records);
+        $sibling = Application::create(['client_id' => $client->id, 'category' => 'Visa', 'primary_counsellor_id' => $user->id]);
+        $clientUrl = '/clients/'.$client->client_id;
+        $applicationUrl = '/applications/'.$application->id;
+        $siblingUrl = '/applications/'.$sibling->id;
+        $empty = hash('sha256', '');
+        $notes = app(RecordNotes::class);
+        $this->actingAs($user);
+        $this->postJson($clientUrl.'/notes', ['version' => $empty, 'body' => 'Client-only draft'])->assertOk();
+        $this->postJson($applicationUrl.'/notes', ['version' => $empty, 'body' => 'First application only'])->assertOk();
+        $this->get($clientUrl)->assertOk()->assertSee('Client-only draft')->assertSee('First application only')->assertSee('Open in application');
+        $this->get($applicationUrl)->assertOk()->assertSee('First application only')->assertDontSee('Client-only draft');
+        $this->get($siblingUrl)->assertOk()->assertDontSee('First application only');
+        $clientNote = $notes->all($client->refresh()->notes)[0];
+        $this->patchJson($clientUrl.'/notes/'.$clientNote['id'], [
+            'version' => $notes->version($client->notes), 'pinned' => true,
+        ])->assertOk();
+        $this->get($siblingUrl)->assertOk()->assertSee('Client-only draft');
+        $this->patchJson($siblingUrl.'/notes/'.$clientNote['id'], [
+            'version' => $notes->version($client->refresh()->notes), 'source' => 'client', 'body' => 'Shared edit',
+        ])->assertOk();
+        $appNote = $notes->all($application->refresh()->notes)[0];
+        $this->patchJson($clientUrl.'/notes/'.$appNote['id'], [
+            'version' => $notes->version($application->notes), 'source' => 'application:'.$application->id,
+            'body' => 'Application edit from client',
+        ])->assertOk();
+        $this->get($applicationUrl)->assertOk()->assertSee('Application edit from client')->assertSee('Shared edit');
+        $this->patchJson($clientUrl.'/notes/'.$clientNote['id'], [
+            'version' => $notes->version($client->refresh()->notes), 'pinned' => false,
+        ])->assertOk();
+        $this->get($siblingUrl)->assertOk()->assertDontSee('Shared edit');
+        $this->get($clientUrl)->assertOk()->assertSee('Shared edit');
+    }
+
     public function test_application_summary_cannot_overwrite_notes_saved_independently(): void
     {
         $user = User::factory()->create();
@@ -165,6 +204,6 @@ class RecordNotesTest extends TestCase
             'notes' => 'Stale full-record form value',
         ])->assertSessionHasNoErrors();
         $this->assertSame($stored, $owner->fresh()->notes);
-        $this->assertNull($application->fresh()->notes);
+        $this->assertNull($application->client->fresh()->notes);
     }
 }

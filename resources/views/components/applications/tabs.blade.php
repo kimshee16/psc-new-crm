@@ -13,7 +13,7 @@
         </nav>
         <section class="p-6" aria-labelledby="application-tab-{{ $activeTab }}">
             <div class="flex flex-wrap items-center justify-between gap-2">
-                <h2 class="text-lg font-bold">{{ $tabs[$activeTab] }}</h2>
+                <h2 class="text-lg font-bold">{{ $activeTab === 'notes' ? 'Application Notes' : $tabs[$activeTab] }}</h2>
                 @if ($activeTab === 'rfi' && $rfis !== null && $access->allows(auth()->user(), 'rfis', 'create'))
                     <a href="{{ route('applications.rfis.create', $application) }}" class="rounded-md bg-[#1f7890] px-4 py-2 text-sm font-semibold text-white">+ Add RFI</a>
                 @elseif ($activeTab === 'services' && $access->allows(auth()->user(), 'applications', 'edit'))
@@ -21,7 +21,7 @@
                 @endif
             </div>
             @if ($activeTab === 'notes')
-                <x-related-record-notes :record="$application" module="applications" :record-id="$application->id" />
+                <x-record-notes :stored="$application->notes" :panel-record="$application" module="applications" :record-id="$application->id" :editable="true" />
             @elseif ($activeTab === 'services')
                 @include('crm.applications.services', ['canEditServices' => $access->allows(auth()->user(), 'applications', 'edit')])
             @elseif ($activeTab === 'nominations' && $nominations !== null)

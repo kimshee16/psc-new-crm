@@ -62,9 +62,9 @@ class LabourAgreementRecordTest extends TestCase
         $this->get(route('applications', ['description' => 'Labour Agreement']))->assertOk()
             ->assertSee('Labour Employer Pty Ltd')->assertDontSee('Standard Business Sponsorship');
         ApplicationTypeSetting::create(['category' => 'SBS', 'tabs' => ['nominations']]);
-        $this->get(route('applications.show', $labour))->assertOk()->assertViewHas('activeApplicationTab', 'nominations');
+        $this->get(route('applications.show', $labour))->assertOk()->assertViewHas('activeApplicationTab', 'notes');
         ApplicationTypeSetting::where('category', 'SBS')->update(['tabs' => []]);
-        $this->get(route('applications.show', $labour))->assertOk()->assertSee('No tabs are enabled');
+        $this->get(route('applications.show', $labour))->assertOk()->assertViewHas('applicationTabs', ['notes' => 'Notes']);
     }
 
     public function test_creation_defaults_workflow_agent_and_rejects_trn(): void

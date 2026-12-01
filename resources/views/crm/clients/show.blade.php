@@ -345,7 +345,22 @@
         @csrf
     </form>
 
-    <form id="client-profile-form" class="client-profile" method="POST" action="{{ route('clients.update', $client['client_id']) }}" enctype="multipart/form-data" novalidate>
+    @php
+        $showNotesTab = $notesClient && app(\App\Support\PSC\CrmAccess::class)->notes(auth()->user(), 'clients');
+        $notesActive = $showNotesTab && !$isEditing && request('tab') !== 'profile';
+        $profileUrl = route('clients.show', $client['client_id']);
+    @endphp
+    @if ($showNotesTab)
+        <nav aria-label="Client tabs" class="mb-4 flex gap-4 border-b border-slate-200">
+            <a href="{{ $profileUrl }}" @if ($notesActive) aria-current="page" @endif class="border-b-2 px-4 py-3 text-sm font-semibold {{ $notesActive ? 'border-[#1f7890]' : 'border-transparent' }}">Notes</a>
+            <a href="{{ route('clients.show', ['clientId' => $client['client_id'], 'tab' => 'profile']) }}" @unless ($notesActive) aria-current="page" @endunless class="border-b-2 px-4 py-3 text-sm font-semibold {{ $notesActive ? 'border-transparent' : 'border-[#1f7890]' }}">Profile</a>
+        </nav>
+        @if ($notesActive)
+            <x-record-notes :stored="$notesClient->notes" :panel-record="$notesClient" module="clients" :record-id="$client['client_id']" :editable="$canManageClientNotes" />
+        @endif
+    @endif
+
+    <form id="client-profile-form" class="client-profile {{ $notesActive ? 'hidden' : '' }}" method="POST" action="{{ route('clients.update', $client['client_id']) }}" enctype="multipart/form-data" novalidate>
         @csrf
         @method('PATCH')
 
@@ -609,7 +624,7 @@
 
     </form>
 
-    <x-record-notes :stored="$storedNotes" module="clients" :record-id="$client['client_id']" :editable="$hasStoredClient && $canManageClientNotes" />
+
 
     <x-applications.create-modal :action="route('clients.applications.create', $client['client_id'])" trigger="client-create-application-open" :configuration="$applicationCreation" />
 

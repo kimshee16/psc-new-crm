@@ -59,14 +59,17 @@ class NominationSubclassConfigurationTest extends TestCase
         $this->actingAs($user)->get(route('configuration', ['tab' => 'nomination-subclasses']))
             ->assertOk()->assertSee('Add Subclass')->assertSee('SBS required');
         $this->get(route('configuration', ['tab' => 'nomination-subclasses', 'action' => 'create']))->assertOk()->assertSee('Save Subclass');
-        $this->post(route('configuration.nomination-subclasses.store'), ['subclass' => '407', 'sbs_required' => true])->assertSessionHasNoErrors();
+        $this->post(route('configuration.nomination-subclasses.store'), ['subclass' => '407', 'sbs_required' => true, 'eoi_required' => true])->assertSessionHasNoErrors();
         $option = NominationSubclass::where('subclass', '407')->firstOrFail();
         $this->assertContains('407 - Training Visa', app(NominationCreation::class)->subclasses());
+        $this->assertTrue($option->eoi_required);
+        $this->get(route('configuration', ['tab' => 'nomination-subclasses']))->assertOk()->assertSee('EOI required');
         $edit = route('configuration', ['tab' => 'nomination-subclasses', 'edit' => $option->id]);
         $this->get($edit)->assertOk()->assertSee('Edit Nomination Subclass');
-        $this->patch(route('configuration.nomination-subclasses.update', $option), ['subclass' => '417', 'sbs_required' => false])->assertSessionHasNoErrors();
+        $this->patch(route('configuration.nomination-subclasses.update', $option), ['subclass' => '417', 'sbs_required' => false, 'eoi_required' => false])->assertSessionHasNoErrors();
         $this->assertContains('417 - Working Holiday Visa', app(NominationCreation::class)->subclasses());
         $this->assertNotContains('407 - Training Visa', app(NominationCreation::class)->subclasses());
+        $this->assertFalse($option->fresh()->eoi_required);
         $old = NominationSubclass::where('subclass', '186')->firstOrFail();
         $this->delete(route('configuration.nomination-subclasses.destroy', $old))->assertRedirect(route('configuration', ['tab' => 'nomination-subclasses']));
         $this->assertSame('186 - Employer Nomination Scheme Visa', $application->fresh()->nomination_pathway);

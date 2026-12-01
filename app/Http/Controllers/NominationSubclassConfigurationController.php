@@ -27,6 +27,7 @@ class NominationSubclassConfigurationController extends Controller
             'subclass' => ['required', 'string', 'regex:/^\d{3}$/', Rule::in(array_keys(NominationSubclass::visaOptions())),
                 Rule::unique('nomination_subclasses', 'subclass')->ignore($option)],
             'sbs_required' => ['required', 'boolean'],
+            'eoi_required' => ['sometimes', 'boolean'],
         ]);
         $option->fill($data)->save();
 

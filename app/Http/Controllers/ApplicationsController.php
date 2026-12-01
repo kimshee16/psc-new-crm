@@ -75,7 +75,9 @@ class ApplicationsController extends Controller
                 unset($tabs[$key]);
             }
         }
-        if (! $access->notes($request->user(), 'applications')) {
+        if ($access->notes($request->user(), 'applications')) {
+            $tabs = ['notes' => 'Notes'] + $tabs;
+        } else {
             unset($tabs['notes']);
         }
         $requestedTab = $request->query('tab');

@@ -3,7 +3,9 @@
 namespace App\Support\PSC;
 
 use App\Models\Application;
+use App\Models\Client;
 use App\Models\Lead;
+use App\Http\Controllers\ClientsController;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -19,11 +21,57 @@ class RecordNotes
             return $record->client ?? $record;
         }
 
-        if ($record instanceof Application) {
-            return $record->client ?? ($record->category === 'Nomination' ? $record->nomineeClient : null) ?? $record;
+        return $record;
+    }
+
+    public function canEdit(Model $record, User $user): bool
+    {
+        $module = $record->getTable();
+
+        return app(CrmAccess::class)->notes($user, $module, write: true)
+            && (! $record instanceof Client || app(ClientsController::class)->canManageNotes($record, $user));
+    }
+
+    public function sources(Model $record, User $user): array
+    {
+        $access = app(CrmAccess::class);
+        if ($record instanceof Client && $access->notes($user, 'applications')) {
+            return Application::query()->assignedTo($user)
+                ->whereNotNull('notes')->where(fn ($query) => $query
+                    ->where('client_id', $record->id)
+                    ->orWhere(fn ($query) => $query->where('category', 'Nomination')
+                        ->whereNull('client_id')->where('nominee_client_id', $record->id)))
+                ->get()->keyBy(fn (Application $application) => 'application:'.$application->id)->all();
         }
 
-        return $record;
+        if ($record instanceof Application && $access->notes($user, 'clients')) {
+            $client = $record->client ?? ($record->category === 'Nomination' ? $record->nomineeClient : null);
+            if ($client && Client::query()->visibleTo($user)->whereKey($client->id)->exists()) {
+                return ['client' => $client];
+            }
+        }
+
+        return [];
+    }
+
+    public function forDisplay(Model $record, User $user): array
+    {
+        $notes = [];
+        foreach (['record' => $record] + $this->sources($record, $user) as $key => $source) {
+            $editable = $this->canEdit($source, $user);
+            foreach ($this->all($source->notes) as $note) {
+                if ($key === 'client' && empty($note['pinned'])) {
+                    continue;
+                }
+                $notes[] = array_merge($note, [
+                    'source' => $key, 'sourceRecord' => $source, 'editable' => $editable,
+                    'version' => $this->version($source->notes),
+                ]);
+            }
+        }
+        usort($notes, fn ($a, $b) => $this->timestamp($b['datetime']) <=> $this->timestamp($a['datetime']));
+
+        return $notes;
     }
 
     public function version(?string $stored): string
@@ -72,9 +120,9 @@ class RecordNotes
         return $this->timestamp($value) ? Carbon::parse($value)->format('d M Y, H:i T') : 'Date not recorded';
     }
 
-    public function mutate(Model $record, User $user, string $version, string $action, ?string $id, ?string $body): Model
+    public function mutate(Model $record, User $user, string $version, string $action, ?string $id, ?string $body, ?bool $pinned = null, bool $requirePinned = false): Model
     {
-        return DB::transaction(function () use ($record, $user, $version, $action, $id, $body) {
+        return DB::transaction(function () use ($record, $user, $version, $action, $id, $body, $pinned, $requirePinned) {
             $record = $record->newQuery()->lockForUpdate()->findOrFail($record->getKey());
             abort_unless(hash_equals($this->version($record->notes), $version), 409,
                 'Notes changed since you opened this page. Copy your draft, then refresh the page and try again.');
@@ -90,9 +138,11 @@ class RecordNotes
                 ]);
             } else {
                 $index = array_search($id, array_column($notes, 'id'), true);
-                abort_if($index === false, 404);
+                abort_if($index === false || ($requirePinned && empty($notes[$index]['pinned'])), 404);
                 if ($action === 'destroy') {
                     array_splice($notes, $index, 1);
+                } elseif ($action === 'pin') {
+                    $notes[$index]['pinned'] = $pinned;
                 } else {
                     $notes[$index]['body'] = trim($body);
                     $notes[$index]['edited_by'] = $user->name;

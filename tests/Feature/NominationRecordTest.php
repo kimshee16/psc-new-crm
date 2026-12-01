@@ -254,10 +254,13 @@ class NominationRecordTest extends TestCase
             'reference' => 'LMT-75', 'due_date' => '2026-12-01'])->assertSessionHasNoErrors();
         $this->get(route('applications.show', ['application' => $nomination, 'tab' => 'lmt']))->assertOk()->assertSee('Advertise nominated role');
         $this->get(route('applications.show', ['application' => $nomination, 'tab' => 'notes']))->assertOk()->assertSee('Add Note');
-        ApplicationTypeSetting::create(['category' => 'Nomination', 'tabs' => ['tasks']]);
-        $this->get(route('applications.show', ['application' => $nomination, 'tab' => 'lmt']))->assertOk()->assertViewHas('activeApplicationTab', 'tasks');
+        $setting = ApplicationTypeSetting::create(['category' => 'Nomination', 'tabs' => ['tasks']]);
+        $this->get(route('applications.show', ['application' => $nomination, 'tab' => 'lmt']))->assertOk()->assertViewHas('activeApplicationTab', 'notes')->assertDontSee('Advertise nominated role');
         $this->postJson(route('applications.activities.store', $nomination), ['kind' => 'lmt', 'title' => 'Disabled'])->assertUnprocessable();
         $this->assertDatabaseCount('application_activities', 1);
+        $setting->update(['tabs' => ['lmt']]);
+        $this->get(route('applications.show', ['application' => $nomination, 'tab' => 'lmt']))
+            ->assertOk()->assertSee('Advertise nominated role');
     }
 
     public function test_unassigned_users_cannot_view_or_change_nomination(): void

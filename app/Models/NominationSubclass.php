@@ -6,11 +6,11 @@ use Illuminate\Database\Eloquent\Model;
 
 class NominationSubclass extends Model
 {
-    protected $fillable = ['subclass', 'sbs_required'];
+    protected $fillable = ['subclass', 'sbs_required', 'eoi_required'];
 
     protected function casts(): array
     {
-        return ['sbs_required' => 'boolean'];
+        return ['sbs_required' => 'boolean', 'eoi_required' => 'boolean'];
     }
 
     /** Full visa labels indexed by subclass, using workflow choices before the shared defaults. */

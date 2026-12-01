@@ -210,7 +210,7 @@ class ClientsController extends Controller
             'isLockedByAnother' => $editLock !== null && ! $ownsLock,
             'editLock' => $editLock,
             'canManageClientNotes' => $this->canManageClientNotes($request->user(), $client),
-            'storedNotes' => Client::query()->where('client_id', $clientId)->value('notes'),
+            'notesClient' => Client::query()->where('client_id', $clientId)->first(),
             'hasStoredClient' => Client::query()->where('client_id', $clientId)->exists(),
         ]);
     }
