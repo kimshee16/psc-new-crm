@@ -30,10 +30,6 @@
             gap: 12px 40px;
         }
 
-        .lead-notes {
-            grid-template-columns: 150px minmax(0, 1fr);
-        }
-
         @media (min-width: 1280px) {
             .lead-summary-grid {
                 grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -197,7 +193,6 @@
                 <h1 class="mt-3 text-[26px] font-bold leading-tight text-[#101820]">Lead ID {{ $lead['lead_id'] }} - {{ $lead['client_full_name'] }}</h1>
             </div>
             <div class="flex flex-wrap gap-2">
-                <a href="#leads-{{ $lead['lead_id'] }}-notes" class="lead-action lead-primary">Notes</a>
                 <a href="mailto:{{ $lead['email'] }}" class="lead-action lead-primary">
                     {!! payroll_icon('mail', 'h-4 w-4') !!}
                     <span>Email</span>
@@ -233,7 +228,18 @@
             </div>
         @endif
 
-        <section class="lead-panel p-6">
+        @php($notesActive = $showNotesTab && request('tab') !== 'details' && !$errors->any())
+        @if ($showNotesTab)
+            <nav aria-label="Lead sections" class="mb-5 flex gap-2 border-b border-slate-200">
+                <a href="{{ route('leads.show', $lead['lead_id']) }}" @if ($notesActive) aria-current="page" @endif class="border-b-2 px-4 py-3 text-sm font-semibold {{ $notesActive ? 'border-[#1f7890]' : 'border-transparent' }}">Notes</a>
+                <a href="{{ route('leads.show', ['leadId' => $lead['lead_id'], 'tab' => 'details']) }}" @unless ($notesActive) aria-current="page" @endunless class="border-b-2 px-4 py-3 text-sm font-semibold {{ $notesActive ? 'border-transparent' : 'border-[#1f7890]' }}">Details</a>
+            </nav>
+            @if ($notesActive)
+                <x-record-notes :stored="$noteRecord->notes" :panel-record="$noteRecord" module="leads" :record-id="$lead['lead_id']" :editable="true" />
+            @endif
+        @endif
+
+        <section @if ($notesActive) hidden @endif class="lead-panel p-6">
             <h2 class="mb-5 text-sm font-extrabold text-[#101820]">Lead Summary</h2>
 
             <div class="lead-summary-grid">
@@ -383,20 +389,19 @@
             </div>
         </section>
 
-        <footer class="mt-7 flex flex-wrap justify-center gap-5">
+        <footer @if ($notesActive) hidden @endif class="mt-7 flex flex-wrap justify-center gap-5">
             <a href="{{ route('leads') }}" class="lead-action lead-secondary">Back to leads</a>
             <a href="{{ route('clients.show', $lead['client_id']) }}" class="lead-action lead-secondary">View client</a>
             <button type="submit" class="lead-action lead-primary">Save</button>
         </footer>
     </form>
 
-    @if ($originalEnquiry)
+    @if ($originalEnquiry && !$notesActive)
         <section class="mt-6 rounded-md border border-slate-200 bg-white p-4">
             <h2 class="font-bold">Original enquiry</h2>
             <p class="mt-2 whitespace-pre-wrap break-words text-sm">{{ $originalEnquiry }}</p>
         </section>
     @endif
-    <x-related-record-notes :record="$noteRecord" module="leads" :record-id="$lead['lead_id']" />
 
     <x-applications.create-modal :action="route('leads.applications.create', $lead['lead_id'])" trigger="lead-create-application-open" :configuration="$applicationCreation" :from-lead="true" />
 

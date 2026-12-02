@@ -174,8 +174,8 @@ class LeadsController extends Controller
         return view('crm.leads.show', [
             'title' => 'PSC CRM - Lead '.$lead->lead_id,
             'lead' => $this->leadRecord($lead),
-            'storedNotes' => $lead->notes,
             'noteRecord' => $lead,
+            'showNotesTab' => app(CrmAccess::class)->notes($request->user(), 'leads'),
             'originalEnquiry' => $lead->enquiry,
             'applicationCreation' => app(ApplicationCreation::class)->viewData($request->user()),
             'statuses' => $this->statuses(),

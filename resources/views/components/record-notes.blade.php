@@ -1,4 +1,4 @@
-@props(['stored' => '', 'module', 'recordId', 'editable' => false, 'notice' => '', 'sharedClient' => false, 'sectionId' => null, 'heading' => null, 'panelRecord' => null])
+@props(['stored' => '', 'module', 'recordId', 'editable' => false, 'notice' => '', 'panelRecord'])
 @php
     $notesAccess = app(\App\Support\PSC\CrmAccess::class);
 @endphp
@@ -6,20 +6,12 @@
 @php
     $editable = $editable && $notesAccess->notes(auth()->user(), $module, write: true);
     $notesService = app(\App\Support\PSC\RecordNotes::class);
-    $notes = $panelRecord ? $notesService->forDisplay($panelRecord, auth()->user()) : $notesService->all($stored);
+    $notes = $notesService->forDisplay($panelRecord, auth()->user());
 @endphp
-<section id="{{ $sectionId ?? $module.'-'.$recordId.'-notes' }}" class="record-notes {{ $panelRecord ? 'mt-4 max-w-[800px]' : 'record-notes--legacy mt-8' }} scroll-mt-24" tabindex="-1" data-record-notes data-version="{{ $notesService->version($stored) }}" data-url="{{ route('notes.store', ['module' => $module, 'recordId' => $recordId]) }}" data-token="{{ csrf_token() }}" aria-label="{{ $heading ?? ($sharedClient ? 'Shared Client Notes' : ucfirst(rtrim($module, 's')).' notes') }}">
-    @unless ($panelRecord)
-    <h2 class="mb-2 text-lg font-bold">{{ $heading ?? ['clients' => 'Client', 'leads' => 'Lead', 'applications' => 'Application'][$module].' Notes' }}</h2>
-    @if ($sharedClient)
-        <p class="mb-3 text-xs text-slate-500">Shared with the Client record and its linked Leads and Applications.</p>
-        @unless ($editable)<p class="mb-3 text-xs text-slate-500">You can view these notes. Editing requires permission to manage this Client's notes.</p>@endunless
-    @endif
-    <p class="mb-4 text-xs text-slate-500">Newest notes first. Notes save separately from the record.</p>
-    @endunless
+<section id="{{ $module.'-'.$recordId.'-notes' }}" class="record-notes mt-4 max-w-[800px] scroll-mt-24" tabindex="-1" data-record-notes data-version="{{ $notesService->version($stored) }}" data-url="{{ route('notes.store', ['module' => $module, 'recordId' => $recordId]) }}" data-token="{{ csrf_token() }}" aria-label="{{ ucfirst(rtrim($module, 's')).' notes' }}">
     <p data-note-status role="status" aria-live="polite" class="mb-3 text-sm">{{ $notice }}</p>
     @if ($editable)
-        <details class="mb-4 rounded-md border border-slate-200 bg-white p-3" data-note-editor @if ($panelRecord || ($notes === [] && $module === 'leads')) open @endif>
+        <details class="mb-4 rounded-md border border-slate-200 bg-white p-3" data-note-editor open>
             <summary class="cursor-pointer text-sm font-bold text-[#1f7890]">Add Note</summary>
             <label class="mt-3 block text-sm">New note
                 <textarea data-note-body rows="4" maxlength="10000" class="mt-1 block w-full rounded-md border border-slate-300 p-3" placeholder="Write a note..."></textarea>
@@ -27,7 +19,7 @@
             <button type="button" data-note-action="POST" class="mt-2 rounded-md bg-[#1f7890] px-4 py-2 text-sm font-bold text-white">Save note</button>
         </details>
     @endif
-    <div class="grid grid-cols-1 gap-4 {{ $panelRecord ? '' : 'items-start sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6' }}">
+    <div class="grid grid-cols-1 gap-4">
         @forelse ($notes as $note)
             @php
                 $source = $note['sourceRecord'] ?? null;
@@ -38,26 +30,23 @@
                 @if ($source instanceof \App\Models\Client)
                     <p class="mb-2 text-sm font-semibold">Client note @if (!empty($note['pinned'])) &middot; Pinned @endif</p>
                 @elseif ($source instanceof \App\Models\Application)
-                    <p class="mb-2 text-sm font-semibold">{{ $source->record_reference }} &middot; {{ $source->visa_subclass ?: ($source->course ?: $source->type_label) }}</p>
+                    <p class="mb-2 text-sm font-semibold">{{ $source->record_reference }} &middot; {{ $source->workflow?->name ?: ($source->course ?: ($source->visa_subclass ?: $source->type_label)) }}</p>
                     @if ($module === 'clients')
                         <a class="text-sm font-semibold text-[#1f7890] underline" href="{{ route('applications.show', ['application' => $source->id, 'tab' => 'notes']) }}#applications-{{ $source->id }}-notes">Open in application</a>
                     @endif
+                @elseif ($source instanceof \App\Models\Lead)
+                    <p class="mb-2 text-sm font-semibold">Lead ID {{ $source->lead_id }} @if ($source->prospective_service) &middot; {{ $source->prospective_service }} @endif</p>
+                    @if ($module === 'clients')
+                        <a class="text-sm font-semibold text-[#1f7890] underline" href="{{ route('leads.show', ['leadId' => $source->lead_id, 'tab' => 'notes']) }}#leads-{{ $source->lead_id }}-notes">Open in lead</a>
+                    @endif
                 @endif
-                @if ($panelRecord)
                 <p class="mt-1 text-sm font-semibold text-slate-800">{{ $notesService->displayDate($note['datetime']) }}</p>
                 <p class="text-xs text-slate-600">Added by {{ $note['author'] }}</p>
-                @else
-                <p class="text-xs text-slate-600">Added by {{ $note['author'] }}<br>{{ $notesService->displayDate($note['datetime']) }}</p>
-                @endif
                 @if (!empty($note['edited_at']))
                     <p class="mt-1 text-xs text-slate-500">Edited by {{ $note['edited_by'] }} &middot; {{ $notesService->displayDate($note['edited_at']) }}</p>
                 @endif
-                @if ($panelRecord)
                 <p class="mt-3 line-clamp-5 whitespace-pre-wrap break-words text-sm" data-note-preview>{{ $note['body'] }}</p>
                 <button type="button" data-note-expand hidden class="mt-1 text-sm font-semibold text-[#1f7890]" aria-expanded="false">Show more</button>
-                @else
-                    <p class="mt-3 whitespace-pre-wrap break-words text-sm">{{ $note['body'] }}</p>
-                @endif
                 @if ($canEditNote && $module === 'clients' && ($note['source'] ?? 'record') === 'record')
                     <button type="button" data-note-action="PATCH" data-note-pin="{{ empty($note['pinned']) ? '1' : '0' }}" class="mt-2 block text-sm font-semibold text-[#1f7890]">{{ empty($note['pinned']) ? 'Pin to applications' : 'Unpin from applications' }}</button>
                 @endif
@@ -82,11 +71,6 @@
     </div>
 </section>
 @once
-<style>
-    .record-notes--legacy .record-note { min-height: 158px; background: #fff7bd; border-color: #eadf98; box-shadow: 0 10px 18px rgb(15 23 42 / 8%); }
-    .record-notes--legacy .record-note:nth-child(3n + 2) { background: #dff7ef; border-color: #a8dfca; }
-    .record-notes--legacy .record-note:nth-child(3n) { background: #e8f1ff; border-color: #bfd2f2; }
-</style>
 <script>
 if (!window.pscRecordNotesReady) {
     window.pscRecordNotesReady = true;

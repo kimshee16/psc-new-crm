@@ -6,6 +6,7 @@ use App\Models\Application;
 use App\Models\Client;
 use App\Models\Lead;
 use App\Http\Controllers\ClientsController;
+use App\Http\Controllers\LeadsController;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -15,15 +16,6 @@ use Illuminate\Validation\ValidationException;
 
 class RecordNotes
 {
-    public function owner(Model $record): Model
-    {
-        if ($record instanceof Lead) {
-            return $record->client ?? $record;
-        }
-
-        return $record;
-    }
-
     public function canEdit(Model $record, User $user): bool
     {
         $module = $record->getTable();
@@ -35,17 +27,29 @@ class RecordNotes
     public function sources(Model $record, User $user): array
     {
         $access = app(CrmAccess::class);
-        if ($record instanceof Client && $access->notes($user, 'applications')) {
-            return Application::query()->assignedTo($user)
-                ->whereNotNull('notes')->where(fn ($query) => $query
-                    ->where('client_id', $record->id)
-                    ->orWhere(fn ($query) => $query->where('category', 'Nomination')
-                        ->whereNull('client_id')->where('nominee_client_id', $record->id)))
-                ->get()->keyBy(fn (Application $application) => 'application:'.$application->id)->all();
+        if ($record instanceof Client) {
+            $sources = [];
+            if ($access->notes($user, 'applications')) {
+                $sources = Application::query()->assignedTo($user)->with('workflow')
+                    ->whereNotNull('notes')->where(fn ($query) => $query
+                        ->where('client_id', $record->id)
+                        ->orWhere(fn ($query) => $query->where('category', 'Nomination')
+                            ->whereNull('client_id')->where('nominee_client_id', $record->id)))
+                    ->get()->keyBy(fn (Application $application) => 'application:'.$application->id)->all();
+            }
+
+            if ($access->notes($user, 'leads')) {
+                $sources += app(LeadsController::class)->visibleLeadQuery($user)
+                    ->where('client_id', $record->id)->whereNotNull('notes')
+                    ->get()->keyBy(fn (Lead $lead) => 'lead:'.$lead->id)->all();
+            }
+
+            return $sources;
         }
 
-        if ($record instanceof Application && $access->notes($user, 'clients')) {
-            $client = $record->client ?? ($record->category === 'Nomination' ? $record->nomineeClient : null);
+        if (($record instanceof Application || $record instanceof Lead) && $access->notes($user, 'clients')) {
+            $client = $record->client ?? ($record instanceof Application && $record->category === 'Nomination'
+                ? $record->nomineeClient : null);
             if ($client && Client::query()->visibleTo($user)->whereKey($client->id)->exists()) {
                 return ['client' => $client];
             }

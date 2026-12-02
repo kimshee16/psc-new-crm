@@ -43,7 +43,7 @@ class RecordNotesTest extends TestCase
         $this->actingAs($user);
         foreach ($records as $url => $record) {
             $record->refresh();
-            $owner = app(RecordNotes::class)->owner($record);
+            $owner = $record;
             $owner->update(['notes' => "Legacy first line\n\nLegacy second paragraph"]);
             $version = hash('sha256', $owner->notes);
             $this->postJson($url, ['version' => $version, 'body' => "Newest\n<script>alert(1)</script>",
@@ -122,7 +122,7 @@ class RecordNotesTest extends TestCase
         $user = User::factory()->create();
         $this->actingAs($user);
         foreach ($this->records($user) as $url => $record) {
-            $owner = app(RecordNotes::class)->owner($record);
+            $owner = $record;
             $owner->update(['notes' => null]);
             $version = hash('sha256', '');
             $this->postJson($url, ['version' => $version, 'body' => 'Saved'])->assertOk();
@@ -190,12 +190,49 @@ class RecordNotesTest extends TestCase
         $this->get($clientUrl)->assertOk()->assertSee('Shared edit');
     }
 
+    public function test_linked_lead_notes_follow_application_sharing_and_tab_rules(): void
+    {
+        $user = User::factory()->create(['account_type' => 'Counsellor']);
+        [$client, $lead, $application] = array_values($this->records($user));
+        $notes = app(RecordNotes::class);
+        $clientUrl = route('clients.show', $client->client_id);
+        $leadUrl = route('leads.show', $lead->lead_id);
+        $applicationUrl = route('applications.show', $application);
+        $leadLink = route('leads.show', ['leadId' => $lead->lead_id, 'tab' => 'notes']).'#leads-'.$lead->lead_id.'-notes';
+
+        $this->actingAs($user)->get($leadUrl)->assertOk()
+            ->assertSeeInOrder(['>Notes</a>', '>Details</a>', 'data-note-editor open'], false);
+        $this->get($leadUrl.'?tab=details')->assertOk()->assertDontSee('data-record-notes', false);
+        $this->postJson($leadUrl.'/notes', ['version' => $notes->version(null), 'body' => 'Lead-only case history'])->assertOk();
+        $this->assertNull($client->refresh()->notes);
+        $this->get($clientUrl)->assertOk()->assertSee('Lead-only case history')->assertSee('Open in lead')->assertSee($leadLink, false);
+        $this->get($applicationUrl)->assertOk()->assertDontSee('Lead-only case history');
+
+        $leadNote = $notes->all($lead->refresh()->notes)[0];
+        $this->patchJson($clientUrl.'/notes/'.$leadNote['id'], [
+            'version' => $notes->version($lead->notes), 'source' => 'lead:'.$lead->id, 'body' => 'Updated lead history',
+        ])->assertOk();
+        $this->get($leadUrl)->assertOk()->assertSee('Updated lead history');
+
+        $this->postJson($clientUrl.'/notes', ['version' => $notes->version(null), 'body' => 'Client profile note'])->assertOk();
+        $this->get($leadUrl)->assertOk()->assertDontSee('Client profile note');
+        $clientNote = $notes->all($client->refresh()->notes)[0];
+        $this->patchJson($clientUrl.'/notes/'.$clientNote['id'], [
+            'version' => $notes->version($client->notes), 'pinned' => true,
+        ])->assertOk();
+        $this->get($leadUrl)->assertOk()->assertSee('Client profile note');
+        $this->patchJson($leadUrl.'/notes/'.$clientNote['id'], [
+            'source' => 'client', 'version' => $notes->version($client->refresh()->notes), 'body' => 'Edited from lead',
+        ])->assertOk();
+        $this->get($clientUrl)->assertOk()->assertSee('Edited from lead');
+    }
+
     public function test_application_summary_cannot_overwrite_notes_saved_independently(): void
     {
         $user = User::factory()->create();
         $records = $this->records($user);
         $application = end($records);
-        $owner = app(RecordNotes::class)->owner($application);
+        $owner = $application;
         $this->actingAs($user)->postJson('/applications/'.$application->id.'/notes', ['version' => hash('sha256', ''), 'body' => 'Keep this note'])->assertOk();
         $stored = $owner->fresh()->notes;
         $this->assertNotEmpty($stored);

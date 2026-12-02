@@ -31,23 +31,22 @@ class RecordNotesController extends Controller
             'pinned' => [$action === 'pin' ? 'required' : 'sometimes', 'boolean'],
         ]);
         $source = $data['source'] ?? 'record';
-        $scopedPanel = $module !== 'leads';
-        $owner = $notes->owner($record);
+        $owner = $record;
         if ($source !== 'record') {
-            abort_unless($scopedPanel && $action === 'update', 404);
+            abort_unless($action === 'update', 404);
             $owner = $notes->sources($record, $request->user())[$source] ?? abort(404);
         }
         if ($action === 'pin') {
             abort_unless($module === 'clients' && $source === 'record', 403);
         }
         abort_unless($notes->canEdit($owner, $request->user()), 403);
-        $saved = $notes->mutate($owner, $request->user(), $data['version'], $action, $noteId,
+        $notes->mutate($owner, $request->user(), $data['version'], $action, $noteId,
             $data['body'] ?? null, $request->boolean('pinned'), $source === 'client');
-        $panel = $scopedPanel ? $record->refresh() : $saved;
+        $panel = $record->refresh();
 
         return response()->json(['html' => view('components.record-notes', [
             'stored' => $panel->notes, 'module' => $module, 'recordId' => $recordId, 'editable' => true,
-            'panelRecord' => $scopedPanel ? $panel : null, 'sharedClient' => ! $scopedPanel && ! $saved->is($record),
+            'panelRecord' => $panel,
             'notice' => $action === 'destroy' ? 'Note removed.' : 'Note saved.',
         ])->render()]);
     }
