@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Application;
 use App\Models\ApplicationService;
+use App\Models\ServiceCost;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +26,14 @@ class ApplicationServicesController extends Controller
             DB::transaction(function () use ($request, $application, $service, &$newPath, &$oldPath): void {
                 $record = $this->studyApplication($request, $application, lock: true);
                 $row = $service ? $record->services()->findOrFail($service) : $record->services()->make();
-                $type = $request->validate(['type' => ['required', Rule::in(array_keys(ApplicationService::TYPES))]])['type'];
+                $selection = $request->validate(['type' => ['required', 'string', 'max:25']])['type'];
+                $sameService = $row->exists && $row->selection() === $selection;
+                $type = preg_match('/^cost-([1-9][0-9]{0,19})$/D', $selection, $matches) ? 'cost' : $selection;
+                if ((! isset(ApplicationService::TYPES[$type]) && $type !== 'cost')
+                    || (in_array($type, ['afp', 'other'], true) && ! $sameService)
+                    || ($type === 'cost' && ! isset($matches[1]))) {
+                    throw ValidationException::withMessages(['type' => 'Select an available service.']);
+                }
                 $money = ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:999999999.99'];
                 $details = $request->validate(match ($type) {
                     'oshc' => [
@@ -38,7 +46,12 @@ class ApplicationServicesController extends Controller
                     'agent' => ['amount' => $money],
                     'other' => ['amount' => $money, 'description' => ['required', 'string', 'max:2000']],
                     'translation', 'afp' => ['quantity' => ['required', 'integer', 'min:1', 'max:999']],
+                    'consultation' => [
+                        'duration' => ['required', 'integer', 'min:15', 'max:9990', 'multiple_of:15'],
+                        'discount' => ['nullable', 'numeric', 'decimal:0,2', 'between:0,100'],
+                    ],
                     'gsr' => [],
+                    'cost' => [],
                     'visa' => [
                         'option' => ['required', 'string', 'size:64'],
                         'quantities' => ['nullable', 'array:adult,child,stac,instalment'],
@@ -52,10 +65,32 @@ class ApplicationServicesController extends Controller
                     throw ValidationException::withMessages(['type' => 'Only one GSR service can be added per application.']);
                 }
 
-                if (isset(ApplicationService::RATES[$type])) {
-                    $details['quantity'] = (int) ($details['quantity'] ?? 1);
-                    $details['rate'] = $row->type === $type ? $row->details['rate'] : ApplicationService::RATES[$type];
-                    $total = $details['rate'] * $details['quantity'];
+                if (in_array($type, ApplicationService::CONFIGURED_TYPES, true)) {
+                    $cost = ServiceCost::query()->where('key', $type)->firstOrFail();
+                    $details['name'] = $sameService ? $row->serviceName() : $cost->name;
+                    $details['rate'] = $sameService ? $row->details['rate'] : $cost->amount_cents;
+                    $total = $details['rate'] * (int) ($details['quantity'] ?? 1);
+                    if ($type === 'consultation') {
+                        $subtotal = (int) round($details['rate'] * (int) $details['duration'] / 60);
+                        $total = $subtotal - (int) round($subtotal * (float) ($details['discount'] ?? 0) / 100);
+                    }
+                } elseif ($type === 'afp') {
+                    $details['rate'] = $row->details['rate'];
+                    $total = $details['rate'] * (int) $details['quantity'];
+                } elseif ($type === 'cost') {
+                    $cost = $sameService ? null : ServiceCost::query()->whereNull('key')->find($matches[1]);
+                    if (! $sameService && ! $cost) {
+                        throw ValidationException::withMessages(['type' => 'Select an available service cost.']);
+                    }
+                    $requiresDescription = $cost?->description_required ?? $row->details['description_required'];
+                    $details = $request->validate([
+                        'amount' => $money,
+                        'description' => [$requiresDescription ? 'required' : 'nullable', 'string', 'max:2000'],
+                    ]);
+                    $details['name'] = $cost?->name ?? $row->serviceName();
+                    $details['description_required'] = $requiresDescription;
+                    $details['cost_id'] = $matches[1];
+                    $total = (int) round((float) $details['amount'] * 100);
                 } elseif ($type === 'visa') {
                     [$details, $total] = $this->visaDetails($details, $row);
                 } else {

@@ -168,6 +168,9 @@ $registerRoutes = function () {
         Route::patch('/configuration/application-types', [ApplicationTypeConfigurationController::class, 'update'])->name('configuration.application-types.update');
         Route::post('/configuration/documents', [\App\Http\Controllers\DocumentConfigurationController::class, 'store'])->name('configuration.documents.store');
         Route::patch('/configuration/visa-charges', [\App\Http\Controllers\VisaChargeConfigurationController::class, 'update'])->name('configuration.visa-charges.update');
+        Route::post('/configuration/service-costs', [\App\Http\Controllers\ServiceCostConfigurationController::class, 'store'])->name('configuration.service-costs.store');
+        Route::patch('/configuration/service-costs/{serviceCost}', [\App\Http\Controllers\ServiceCostConfigurationController::class, 'update'])->name('configuration.service-costs.update');
+        Route::delete('/configuration/service-costs/{serviceCost}', [\App\Http\Controllers\ServiceCostConfigurationController::class, 'destroy'])->name('configuration.service-costs.destroy');
         Route::post('/configuration/checkpoints', [CheckpointConfigurationController::class, 'store'])->name('configuration.checkpoints.store');
         Route::patch('/configuration/checkpoints/{checkpoint}', [CheckpointConfigurationController::class, 'update'])->whereNumber('checkpoint')->name('configuration.checkpoints.update');
         Route::delete('/configuration/checkpoints/{checkpoint}', [CheckpointConfigurationController::class, 'destroy'])->whereNumber('checkpoint')->name('configuration.checkpoints.destroy');

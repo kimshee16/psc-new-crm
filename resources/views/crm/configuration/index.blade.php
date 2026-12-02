@@ -29,6 +29,12 @@
                 'count' => count($visaChargeGroups),
             ],
             [
+                'id' => 'service-costs',
+                'label' => 'Service Costs',
+                'description' => 'Manage PSC costs and third-party costs.',
+                'count' => $serviceCostCount,
+            ],
+            [
                 'id' => 'actions',
                 'label' => 'Actions',
                 'description' => 'Actions available to application types and subtypes.',
@@ -275,6 +281,8 @@
                 @include('crm.configuration.application-types')
             @elseif ($activeConfigurationTab === 'visa-charges')
                 @include('crm.configuration.visa-charges')
+            @elseif ($activeConfigurationTab === 'service-costs')
+                @include('crm.configuration.service-costs')
             @elseif (in_array($activeConfigurationTab, ['actions', 'modules', 'documents'], true))
                 @include('crm.configuration.application-catalog')
             @elseif ($activeConfigurationTab === 'checkpoints')

@@ -11,7 +11,8 @@ class ApplicationService extends Model
         'oshc' => 'OSHC',
         'translation' => 'Translation',
         'afp' => 'AFP clearance',
-        'gsr' => 'GSR',
+        'gsr' => 'Genuine student requirement (GSR)',
+        'consultation' => 'Consultation',
         'agent' => 'Agent fee',
         'other' => 'Other',
     ];
@@ -20,7 +21,19 @@ class ApplicationService extends Model
 
     public const COVERS = ['Single', 'Couple', 'Single Parent', 'Family'];
 
-    public const RATES = ['translation' => 700, 'afp' => 5000, 'gsr' => 15000];
+    public const CONFIGURED_TYPES = ['consultation', 'gsr', 'translation'];
+
+    public function selection(): string
+    {
+        return $this->type === 'cost' ? 'cost-'.$this->details['cost_id'] : $this->type;
+    }
+
+    public function serviceName(): string
+    {
+        return $this->type === 'visa'
+            ? self::TYPES['visa'].($this->details['name'] !== '' ? ' · '.$this->details['name'] : '')
+            : ($this->details['name'] ?? self::TYPES[$this->type]);
+    }
 
     public const VISA_FEES = [
         'primary' => 'Base visa fee',

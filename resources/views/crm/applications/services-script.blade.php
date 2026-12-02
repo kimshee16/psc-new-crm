@@ -5,6 +5,10 @@
     const type = form.elements.type;
     const option = form.elements.option;
     const quantity = form.elements.quantity;
+    const duration = form.elements.duration;
+    const discount = form.elements.discount;
+    const applyDiscount = form.querySelector('[data-apply-discount]');
+    const amount = form.elements.amount;
     const screenshot = form.elements.screenshot;
     const error = form.querySelector('[role="alert"]');
     const submit = form.querySelector('[type="submit"]');
@@ -15,18 +19,34 @@
     const storeUrl = @js(route('applications.services.store', $application));
     const rows = @js($rowsForEdit);
     const configuredFees = @js((object) $visaOptions);
-    const fixedRates = @js(\App\Models\ApplicationService::RATES);
+    const configuredCosts = @js($configuredCosts);
     const money = cents => 'A$ ' + (cents / 100).toLocaleString('en-AU', {
         minimumFractionDigits: 2, maximumFractionDigits: 2,
     });
     let row = null;
     let feeOptions = {};
     let busy = false;
+    let historicalOption = null;
+    let renamedOption = null;
+
+    function isCustomCost() {
+        return type.value.startsWith('cost-');
+    }
 
     function render() {
+        const custom = isCustomCost();
+        const consultation = type.value === 'consultation';
+        const selectedType = custom ? 'cost' : type.value;
+        const editingSameType = row?.type === type.value;
         for (const field of fields) {
-            field.hidden = field.disabled = !field.dataset.serviceTypes.split(' ').includes(type.value);
+            field.hidden = field.disabled = !field.dataset.serviceTypes.split(' ').includes(selectedType);
         }
+        form.elements.description.required = type.value === 'other' || (custom && Boolean(
+            editingSameType ? row.details.description_required : configuredCosts[type.value]?.required,
+        ));
+        form.querySelector('[data-consultation-duration]').hidden = duration.disabled = !consultation;
+        form.querySelector('[data-service-quantity]').hidden = quantity.disabled = consultation;
+        form.querySelector('[data-service-discount]').hidden = discount.disabled = !consultation || !applyDiscount.checked;
 
         const visa = type.value === 'visa';
         const rates = feeOptions[option.value]?.rates;
@@ -46,17 +66,31 @@
             }
         }
 
-        const rate = row?.type === type.value ? row.details.rate : fixedRates[type.value];
-        if (rate) {
+        const rate = custom ? null : (editingSameType ? row.details.rate : configuredCosts[type.value]?.amount);
+        const subtotalLine = form.querySelector('[data-consultation-subtotal]');
+        const discountLine = form.querySelector('[data-consultation-discount]');
+        subtotalLine.hidden = !consultation;
+        discountLine.hidden = !consultation || !applyDiscount.checked;
+        if (rate != null) {
             quantity.readOnly = type.value === 'gsr';
             form.querySelector('[data-fixed-rate]').textContent = money(rate);
             form.querySelector('[data-rate-unit]').textContent = {
-                translation: 'Per page', afp: 'Per check', gsr: 'One per application',
+                translation: 'Per page', afp: 'Per check', gsr: 'One per application', consultation: 'Per 60 minutes',
             }[type.value];
             total = rate * (type.value === 'gsr' ? 1 : Number(quantity.value));
+            if (consultation) {
+                const subtotal = Math.round(rate * Number(duration.value) / 60);
+                const percent = applyDiscount.checked ? Number(discount.value) : 0;
+                const reduction = Math.round(subtotal * percent / 100);
+                subtotalLine.querySelector('span').textContent = 'Subtotal (' + duration.value + ' min)';
+                subtotalLine.querySelector('strong').textContent = money(subtotal);
+                discountLine.querySelector('span').textContent = 'Discount (' + percent + '%)';
+                discountLine.querySelector('strong').textContent = '− ' + money(reduction);
+                total = subtotal - reduction;
+            }
         }
-        form.querySelector('[data-amount-label]').textContent = type.value === 'other' ? 'Price (AUD)' : 'Amount (AUD)';
-        totalBox.hidden = !(visa && rates) && !rate;
+        form.querySelector('[data-amount-label]').textContent = custom || type.value === 'other' ? 'Price (AUD)' : 'Amount (AUD)';
+        totalBox.hidden = !(visa && rates) && rate == null;
         totalBox.querySelector('output').textContent = money(total);
         submit.disabled = busy || !type.value || (visa && !rates);
     }
@@ -72,13 +106,28 @@
 
     function open(id) {
         row = rows[id] ?? null;
+        historicalOption?.remove();
+        historicalOption = null;
+        if (renamedOption) {
+            renamedOption.option.text = renamedOption.label;
+            renamedOption = null;
+        }
         form.reset();
         chooseFees();
         if (row) {
+            const current = [...type.options].find(item => item.value === row.type);
+            if (!current) {
+                historicalOption = new Option(row.name, row.type);
+                type.add(historicalOption);
+            } else if (current.text !== row.name && (row.type in configuredCosts || row.type.startsWith('cost-'))) {
+                renamedOption = { option: current, label: current.text };
+                current.text = row.name;
+            }
             type.value = row.type;
             for (const [key, value] of Object.entries(row.details)) {
                 if (form.elements[key] && typeof value !== 'object') form.elements[key].value = value;
             }
+            applyDiscount.checked = row.details.discount != null;
         }
         for (const line of visaLines) {
             const key = line.dataset.visaLine;
@@ -132,7 +181,24 @@
     });
     dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
     form.addEventListener('input', render);
-    type.addEventListener('change', () => { quantity.value = row?.type === type.value ? row.details.quantity ?? 1 : 1; render(); });
+    type.addEventListener('change', () => {
+        const sameType = row?.type === type.value;
+        quantity.value = sameType ? row.details.quantity ?? 1 : 1;
+        duration.value = sameType ? row.details.duration ?? 60 : 60;
+        discount.value = sameType ? row.details.discount ?? '' : '';
+        applyDiscount.checked = discount.value !== '';
+        form.elements.description.value = sameType ? row.details.description ?? '' : '';
+        const preset = configuredCosts[type.value]?.amount;
+        amount.value = sameType ? row.details.amount ?? '' : isCustomCost() && preset != null ? (preset / 100).toFixed(2) : '';
+        render();
+    });
+    dialog.querySelectorAll('[data-duration-step]').forEach(button => {
+        button.addEventListener('click', () => {
+            if (button.dataset.durationStep === '1') duration.stepUp();
+            else duration.stepDown();
+            render();
+        });
+    });
     dialog.addEventListener('paste', event => {
         if (type.value !== 'oshc') return;
         const file = [...(event.clipboardData?.files ?? [])].find(item => item.type.startsWith('image/'));

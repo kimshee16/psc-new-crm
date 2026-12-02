@@ -6,6 +6,7 @@ use App\Models\Application;
 use App\Models\ApplicationService;
 use App\Models\ApplicationWorkflow;
 use App\Models\Organisation;
+use App\Models\ServiceCost;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -15,6 +16,52 @@ use Tests\TestCase;
 class ApplicationServicesTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_service_cost_configuration_drives_new_services_and_preserves_saved_charges(): void
+    {
+        $admin = User::factory()->create(['account_type' => 'Admin']);
+        $study = Application::create([
+            'category' => 'Study', 'primary_counsellor_id' => $admin->id,
+            'organisation_id' => Organisation::create(['name' => 'Test organisation'])->id,
+        ]);
+        $configuration = route('configuration', ['tab' => 'service-costs']);
+        $store = route('applications.services.store', $study);
+        $consultation = ServiceCost::query()->where('key', 'consultation')->sole();
+
+        $this->actingAs($admin)->get($configuration)->assertOk()
+            ->assertSeeInOrder(['PSC costs', 'Consultation', 'Third-party costs', 'Police clearance certificate']);
+        $this->delete(route('configuration.service-costs.destroy', $consultation))->assertForbidden();
+        $this->postJson($store, ['type' => 'consultation', 'duration' => 46])->assertJsonValidationErrors('duration');
+        $this->postJson($store, ['type' => 'consultation', 'duration' => 45, 'discount' => 10])->assertOk();
+        $savedConsultation = $study->services()->sole();
+        $this->assertSame(7425, $savedConsultation->total_cents);
+
+        $this->patch(route('configuration.service-costs.update', $consultation), [
+            'name' => 'Initial consultation', 'amount' => '100',
+        ])->assertRedirect($configuration);
+        $this->postJson($store, ['type' => 'consultation', 'duration' => 60])->assertOk();
+        $this->assertSame(10000, $study->services()->latest('id')->firstOrFail()->total_cents);
+        $this->patchJson(route('applications.services.update', [$study, $savedConsultation]), [
+            'type' => 'consultation', 'duration' => 60,
+        ])->assertOk();
+        $this->assertSame(11000, $savedConsultation->refresh()->total_cents);
+
+        $this->post(route('configuration.service-costs.store'), [
+            'group' => 'psc', 'name' => 'Document review', 'description_required' => '1',
+        ])->assertRedirect($configuration);
+        $cost = ServiceCost::query()->where('name', 'Document review')->sole();
+        $this->assertNull($cost->amount_cents);
+        $fields = ['type' => 'cost-'.$cost->id, 'amount' => '50.12'];
+        $this->postJson($store, $fields)->assertJsonValidationErrors('description');
+        $this->postJson($store, $fields + ['description' => 'File review'])->assertOk();
+        $savedCost = $study->services()->latest('id')->firstOrFail();
+        $this->delete(route('configuration.service-costs.destroy', $cost))->assertRedirect($configuration);
+        $this->postJson($store, $fields + ['description' => 'File review'])->assertJsonValidationErrors('type');
+        $this->patchJson(route('applications.services.update', [$study, $savedCost]),
+            $fields + ['description' => 'Updated file review'])->assertOk();
+        $this->get(route('applications.show', ['application' => $study, 'tab' => 'services']))
+            ->assertOk()->assertSee('Updated file review')->assertSee('A$ 50.12');
+    }
 
     public function test_study_services_use_configured_rates_and_are_scoped_to_the_application(): void
     {

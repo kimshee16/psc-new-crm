@@ -16,6 +16,7 @@ use App\Models\NominationSubclass;
 use App\Models\Office;
 use App\Models\PscEvent;
 use App\Models\Region;
+use App\Models\ServiceCost;
 use App\Models\User;
 use App\Support\PSC\EducationLevelOrdering;
 use App\Support\PSC\WebsiteLeadReferences;
@@ -33,6 +34,8 @@ class ConfigurationController extends Controller
     {
         $this->authorizeConfiguration($request->user());
         $this->ensureRequiredLocation();
+        $serviceCosts = $request->query('tab') === 'service-costs'
+            ? ServiceCost::query()->orderBy('id')->get() : collect();
 
         $editingEvent = $request->query('tab') === 'events' && $request->query('edit')
             ? PscEvent::findOrFail($request->query('edit')) : null;
@@ -95,6 +98,8 @@ class ConfigurationController extends Controller
             'userSort' => $userSort,
             'userDirection' => $userDirection,
             'activeConfigurationTab' => $this->activeConfigurationTab($request),
+            'serviceCosts' => $serviceCosts->groupBy('group'),
+            'serviceCostCount' => $serviceCosts->count(),
             'applicationTypes' => ApplicationTypeSetting::types(),
             'nominationSubclasses' => NominationSubclass::query()->orderBy('id')->get(),
             'nominationVisaOptions' => NominationSubclass::visaOptions(),
@@ -454,6 +459,6 @@ class ConfigurationController extends Controller
     {
         $tab = (string) $request->query('tab', 'locations');
 
-        return in_array($tab, ['locations', 'education-levels', 'offices', 'regions', 'users', 'redirections', 'countries', 'events', 'event-marketing', 'application-types', 'nomination-subclasses', 'migration-agents', 'checkpoints', 'workflow-checkpoints', 'visa-charges', 'actions', 'modules', 'documents'], true) ? $tab : 'locations';
+        return in_array($tab, ['locations', 'education-levels', 'offices', 'regions', 'users', 'redirections', 'countries', 'events', 'event-marketing', 'application-types', 'nomination-subclasses', 'migration-agents', 'checkpoints', 'workflow-checkpoints', 'visa-charges', 'service-costs', 'actions', 'modules', 'documents'], true) ? $tab : 'locations';
     }
 }

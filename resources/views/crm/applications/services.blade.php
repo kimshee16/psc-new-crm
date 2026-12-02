@@ -1,6 +1,5 @@
 @php
     $serviceRows = $application->services()->orderBy('id')->get();
-    $serviceTypes = \App\Models\ApplicationService::TYPES;
     $money = fn ($cents) => 'A$ '.number_format($cents / 100, 2);
 @endphp
 
@@ -11,7 +10,7 @@
         @endphp
         <article class="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-slate-200 px-5 py-4">
             <div class="min-w-0">
-                <h3 class="font-bold">{{ $serviceTypes[$service->type] }}{{ $service->type === 'visa' && $details['name'] !== '' ? ' · '.$details['name'] : '' }}</h3>
+                <h3 class="font-bold">{{ $service->serviceName() }}</h3>
                 @if ($service->type === 'oshc')
                     <p class="text-sm text-slate-600">{{ $details['provider'] }} · {{ $details['cover'] }} · {{ \Illuminate\Support\Carbon::parse($details['starts'])->format('d/m/Y') }} – {{ \Illuminate\Support\Carbon::parse($details['ends'])->format('d/m/Y') }}</p>
                     @if ($service->screenshot)
@@ -21,6 +20,8 @@
                     <p class="text-sm text-slate-600">{{ collect($details['quantities'])->filter()->map(fn ($quantity, $key) => \App\Models\ApplicationService::VISA_FEES[$key].' × '.$quantity)->implode(' · ') }}</p>
                 @elseif (isset($details['quantity']))
                     <p class="text-sm text-slate-600">{{ $details['quantity'] }}{{ $service->type === 'translation' ? ' page(s)' : '' }} × {{ $money($details['rate']) }}</p>
+                @elseif ($service->type === 'consultation')
+                    <p class="text-sm text-slate-600">{{ $details['duration'] }} minutes @if (isset($details['discount'])) · {{ $details['discount'] }}% discount @endif</p>
                 @elseif (isset($details['description']))
                     <p class="whitespace-pre-wrap break-words text-sm text-slate-600">{{ $details['description'] }}</p>
                 @endif
@@ -28,7 +29,7 @@
             <div class="flex items-center gap-5">
                 <strong class="tabular-nums">{{ $money($service->total_cents) }}</strong>
                 @if ($canEditServices)
-                    <button type="button" data-edit-service="{{ $service->id }}" aria-label="Edit {{ $serviceTypes[$service->type] }}" class="text-sm font-semibold text-[#1f7890] underline">Edit</button>
+                    <button type="button" data-edit-service="{{ $service->id }}" aria-label="Edit {{ $service->serviceName() }}" class="text-sm font-semibold text-[#1f7890] underline">Edit</button>
                 @endif
             </div>
         </article>
@@ -45,8 +46,13 @@
     @php
         $inputClass = 'mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm';
         $buttonClass = 'rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold';
+        $costGroups = \App\Models\ServiceCost::query()->orderBy('id')->get()->groupBy('group');
+        $configuredCosts = $costGroups->flatten(1)->mapWithKeys(fn ($cost) => [
+            $cost->key ?? 'cost-'.$cost->id => ['amount' => $cost->amount_cents, 'required' => $cost->description_required],
+        ]);
         $rowsForEdit = $serviceRows->mapWithKeys(fn ($service) => [$service->id => [
-            'type' => $service->type,
+            'type' => $service->selection(),
+            'name' => $service->serviceName(),
             'details' => $service->details,
             'screenshot' => (bool) $service->screenshot,
             'url' => route('applications.services.update', [$application, $service]),
@@ -63,8 +69,17 @@
             <label class="block text-sm font-semibold">Service
                 <select name="type" required class="{{ $inputClass }}">
                     <option value="">Select a service</option>
-                    @foreach ($serviceTypes as $type => $label)
-                        <option value="{{ $type }}">{{ $label }}</option>
+                    @foreach (['visa', 'oshc', 'agent'] as $type)
+                        <option value="{{ $type }}">{{ \App\Models\ApplicationService::TYPES[$type] }}</option>
+                    @endforeach
+                    @foreach (\App\Models\ServiceCost::GROUPS as $group => $heading)
+                        @if ($costGroups->has($group))
+                            <optgroup label="{{ $heading }}">
+                                @foreach ($costGroups[$group] as $cost)
+                                    <option value="{{ $cost->key ?? 'cost-'.$cost->id }}">{{ $cost->name }}</option>
+                                @endforeach
+                            </optgroup>
+                        @endif
                     @endforeach
                 </select>
             </label>
@@ -88,12 +103,12 @@
                     </label>
                 </div>
             </fieldset>
-            <fieldset data-service-types="other" hidden>
+            <fieldset data-service-types="other cost" hidden>
                 <label class="block text-sm font-semibold">Description
-                    <textarea name="description" rows="3" maxlength="2000" required class="{{ $inputClass }}"></textarea>
+                    <textarea name="description" rows="3" maxlength="2000" class="{{ $inputClass }}"></textarea>
                 </label>
             </fieldset>
-            <fieldset data-service-types="oshc agent other" hidden>
+            <fieldset data-service-types="oshc agent other cost" hidden>
                 <label class="block text-sm font-semibold"><span data-amount-label>Amount (AUD)</span>
                     <input type="number" name="amount" step="0.01" min="0" max="999999999.99" required class="{{ $inputClass }}">
                 </label>
@@ -104,13 +119,29 @@
                 </label>
                 <p data-screenshot-status class="mt-2 text-sm text-slate-600"></p>
             </fieldset>
-            <fieldset data-service-types="translation afp gsr" hidden>
+            <fieldset data-service-types="translation afp gsr consultation" hidden>
                 <div class="grid grid-cols-2 items-end gap-4 rounded-md bg-slate-50 p-4">
                     <p class="text-sm"><strong data-fixed-rate></strong><br><span data-rate-unit class="text-slate-600"></span></p>
-                    <label class="justify-self-end text-sm font-semibold">Quantity
+                    <label data-service-quantity class="justify-self-end text-sm font-semibold">Quantity
                         <input type="number" name="quantity" min="1" max="999" value="1" required class="{{ $inputClass }} max-w-28">
                     </label>
+                    <div data-consultation-duration class="justify-self-end text-sm font-semibold">
+                        <label for="service-duration">Duration (minutes)</label>
+                        <div class="mt-1 flex items-center gap-1">
+                            <button type="button" data-duration-step="-1" class="{{ $buttonClass }}" aria-label="Decrease duration by 15 minutes">&minus;</button>
+                            <input id="service-duration" type="number" name="duration" min="15" max="9990" step="15" value="60" required class="{{ $inputClass }} !mt-0 w-20">
+                            <button type="button" data-duration-step="1" class="{{ $buttonClass }}" aria-label="Increase duration by 15 minutes">+</button>
+                        </div>
+                    </div>
                 </div>
+            </fieldset>
+            <fieldset data-service-types="consultation" hidden class="space-y-3 rounded-md border border-slate-200 p-4">
+                <label class="flex items-center gap-2 text-sm font-semibold">
+                    <input type="checkbox" data-apply-discount> Apply discount
+                </label>
+                <label data-service-discount hidden class="text-sm font-semibold">Discount percentage (%)
+                    <input type="number" name="discount" min="0" max="100" step="0.01" class="{{ $inputClass }} max-w-28">
+                </label>
             </fieldset>
             <fieldset data-service-types="visa" hidden class="space-y-3">
                 <label data-visa-option class="block text-sm font-semibold">Fee option
@@ -127,8 +158,16 @@
                     </div>
                 @endforeach
             </fieldset>
-            <div data-service-total hidden class="flex justify-between gap-3 rounded-lg bg-sky-50 px-4 py-3 font-bold">
-                <span>Service total (AUD)</span><output class="tabular-nums text-[#1f7890]"></output>
+            <div data-service-total hidden class="space-y-2 rounded-lg bg-sky-50 px-4 py-3">
+                <div data-consultation-subtotal hidden class="flex justify-between gap-3 text-sm">
+                    <span></span><strong></strong>
+                </div>
+                <div data-consultation-discount hidden class="flex justify-between gap-3 text-sm">
+                    <span></span><strong></strong>
+                </div>
+                <div class="flex justify-between gap-3 font-bold">
+                    <span>Service total (AUD)</span><output class="tabular-nums text-[#1f7890]"></output>
+                </div>
             </div>
             <div class="flex flex-wrap items-center justify-end gap-3 pt-2">
                 <button type="button" data-remove-service hidden class="mr-auto text-sm font-semibold text-red-700 underline">Remove service</button>
