@@ -36,7 +36,7 @@ class RecordNotesController extends Controller
             abort_unless($action === 'update', 404);
             $owner = $notes->sources($record, $request->user())[$source] ?? abort(404);
         }
-        if ($action === 'pin') {
+        if ($action === 'pin' || ($action === 'store' && $request->has('pinned'))) {
             abort_unless($module === 'clients' && $source === 'record', 403);
         }
         abort_unless($notes->canEdit($owner, $request->user()), 403);

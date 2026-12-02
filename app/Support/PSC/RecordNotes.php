@@ -135,11 +135,15 @@ class RecordNotes
                 if (count($notes) >= 50) {
                     throw ValidationException::withMessages(['body' => 'A record can have up to 50 notes.']);
                 }
-                array_unshift($notes, [
+                $note = [
                     'id' => (string) Str::uuid(), 'body' => trim($body),
                     'author' => $user->name, 'user_id' => $user->id,
                     'datetime' => now()->toIso8601String(),
-                ]);
+                ];
+                if ($pinned) {
+                    $note['pinned'] = true;
+                }
+                array_unshift($notes, $note);
             } else {
                 $index = array_search($id, array_column($notes, 'id'), true);
                 abort_if($index === false || ($requirePinned && empty($notes[$index]['pinned'])), 404);

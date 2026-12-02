@@ -224,7 +224,15 @@ class RecordNotesTest extends TestCase
         $this->patchJson($leadUrl.'/notes/'.$clientNote['id'], [
             'source' => 'client', 'version' => $notes->version($client->refresh()->notes), 'body' => 'Edited from lead',
         ])->assertOk();
-        $this->get($clientUrl)->assertOk()->assertSee('Edited from lead');
+        $this->get($clientUrl)->assertOk()->assertSee('Edited from lead')->assertSee('data-note-new-pin', false);
+        $this->postJson($clientUrl.'/notes', [
+            'version' => $notes->version($client->refresh()->notes), 'body' => 'Pinned at creation', 'pinned' => true,
+        ])->assertOk();
+        $this->get($leadUrl)->assertOk()->assertSee('Pinned at creation');
+        $this->get($applicationUrl)->assertOk()->assertSee('Pinned at creation');
+        $this->postJson($leadUrl.'/notes', [
+            'version' => $notes->version($lead->refresh()->notes), 'body' => 'Invalid lead pin', 'pinned' => true,
+        ])->assertForbidden();
     }
 
     public function test_application_summary_cannot_overwrite_notes_saved_independently(): void

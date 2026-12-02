@@ -16,7 +16,14 @@
             <label class="mt-3 block text-sm">New note
                 <textarea data-note-body rows="4" maxlength="10000" class="mt-1 block w-full rounded-md border border-slate-300 p-3" placeholder="Write a note..."></textarea>
             </label>
-            <button type="button" data-note-action="POST" class="mt-2 rounded-md bg-[#1f7890] px-4 py-2 text-sm font-bold text-white">Save note</button>
+            <div class="mt-3 flex flex-wrap items-center justify-end gap-3">
+                @if ($module === 'clients')
+                    <label class="mr-auto flex items-center gap-2 text-sm">
+                        <input type="checkbox" data-note-new-pin> Pin to leads and applications
+                    </label>
+                @endif
+                <button type="button" data-note-action="POST" class="rounded-md bg-[#1f7890] px-4 py-2 text-sm font-bold text-white">Save note</button>
+            </div>
         </details>
     @endif
     <div class="grid grid-cols-1 gap-4">
@@ -48,7 +55,7 @@
                 <p class="mt-3 line-clamp-5 whitespace-pre-wrap break-words text-sm" data-note-preview>{{ $note['body'] }}</p>
                 <button type="button" data-note-expand hidden class="mt-1 text-sm font-semibold text-[#1f7890]" aria-expanded="false">Show more</button>
                 @if ($canEditNote && $module === 'clients' && ($note['source'] ?? 'record') === 'record')
-                    <button type="button" data-note-action="PATCH" data-note-pin="{{ empty($note['pinned']) ? '1' : '0' }}" class="mt-2 block text-sm font-semibold text-[#1f7890]">{{ empty($note['pinned']) ? 'Pin to applications' : 'Unpin from applications' }}</button>
+                    <button type="button" data-note-action="PATCH" data-note-pin="{{ empty($note['pinned']) ? '1' : '0' }}" class="mt-2 block text-sm font-semibold text-[#1f7890]">{{ empty($note['pinned']) ? 'Pin to leads and applications' : 'Unpin from leads and applications' }}</button>
                 @endif
                 @if ($canEditNote)
                     <details class="mt-3">
@@ -107,6 +114,7 @@ if (!window.pscRecordNotesReady) {
         const status = section.querySelector('[data-note-status]');
         const method = button.dataset.noteAction;
         const pin = button.dataset.notePin;
+        const newPin = method === 'POST' ? editor.querySelector('[data-note-new-pin]') : null;
         const input = pin === undefined ? editor.querySelector('[data-note-body]') : null;
         if (method === 'DELETE' && !confirm('Remove this note?')) return;
         if (method !== 'DELETE' && pin === undefined && !input.value.trim()) { status.textContent = 'Enter a note before saving.'; input.focus(); return; }
@@ -121,7 +129,8 @@ if (!window.pscRecordNotesReady) {
                 body: JSON.stringify({
                     version: editor.dataset.noteVersion || section.dataset.version,
                     source: editor.dataset.noteSource,
-                    ...(pin === undefined ? {body: input?.value} : {pinned: pin === '1'})
+                    ...(pin === undefined ? {body: input?.value} : {pinned: pin === '1'}),
+                    ...(newPin ? {pinned: newPin.checked} : {})
                 })
             });
             if (response.redirected || !response.headers.get('content-type')?.includes('application/json')) {
@@ -139,6 +148,8 @@ if (!window.pscRecordNotesReady) {
                 const next = [...replacement.querySelectorAll('[data-note-editor]')].find(card => card.dataset.noteId === other.dataset.noteId && card.dataset.noteSource === other.dataset.noteSource);
                 if (!next) return;
                 next.querySelector('[data-note-body]').value = draft.value;
+                const draftPin = other.querySelector('[data-note-new-pin]');
+                if (draftPin) next.querySelector('[data-note-new-pin]').checked = draftPin.checked;
                 (next.matches('details') ? next : next.querySelector('details')).open = true;
             });
             section.replaceWith(replacement);
