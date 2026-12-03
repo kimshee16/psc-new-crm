@@ -9,6 +9,7 @@
         </div>
         <a href="{{ route('organisations.edit', $organisation) }}" class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold">{!! payroll_icon('edit', 'h-4 w-4') !!} Edit details</a>
     </header>
+    @include('crm.email.link', ['emailModule' => 'organisations', 'emailRecordId' => $organisation->id])
     @if(session('success'))<p role="status" class="mb-5 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">{{ session('success') }}</p>@endif
     @include('crm.organisations.errors')
     <div class="grid items-stretch gap-6 xl:grid-cols-[2fr_3fr]">

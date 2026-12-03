@@ -817,4 +817,5 @@
             syncDirtyState();
         })();
     </script>
+    @include('crm.email.link', ['emailModule' => 'clients', 'emailRecordId' => $client['client_id']])
 @endsection

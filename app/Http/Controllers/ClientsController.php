@@ -44,6 +44,13 @@ class ClientsController extends Controller
 
     private const PER_PAGE_OPTIONS = [10, 20, 50];
 
+    public function emailRecord(string $clientId, User $user): Client
+    {
+        $this->clientProfileFor($clientId, $user);
+
+        return Client::query()->where('client_id', $clientId)->firstOrFail();
+    }
+
     private const EDIT_LOCK_MINUTES = 15;
 
     /**

@@ -11,6 +11,7 @@
         @endif
         <p class="mt-2 text-sm text-slate-600">{{ $application->owner_name }} &middot; {{ $application->type_label }}@if ($application->category === 'Study') &middot; {{ $application->course ?: 'Course TBD' }}@endif</p>
     </header>
+    @include('crm.email.link', ['emailModule' => 'applications', 'emailRecordId' => $application->id])
     @if (session('success'))
         <p role="status" class="mb-5 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">{{ session('success') }}</p>
     @endif

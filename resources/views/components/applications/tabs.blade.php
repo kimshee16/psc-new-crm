@@ -20,6 +20,9 @@
                     <button type="button" id="add-application-service" class="rounded-md bg-[#1f7890] px-4 py-2 text-sm font-semibold text-white">+ Add service</button>
                 @endif
             </div>
+            @if ($activeTab === 'sent-emails')
+                @include('crm.email.link', ['emailModule' => 'applications', 'emailRecordId' => $application->id])
+            @endif
             @if ($activeTab === 'notes')
                 <x-record-notes :stored="$application->notes" :panel-record="$application" module="applications" :record-id="$application->id" :editable="true" />
             @elseif ($activeTab === 'services')
@@ -36,7 +39,7 @@
                 @if($activeTab === 'tasks' ? $access->allows(auth()->user(), 'tasks', 'create') : $access->allows(auth()->user(), 'applications', 'edit'))
                     @include('crm.organisations.activity-form', ['application' => $application, 'kind' => $activeTab])
                 @endif
-            @else
+            @elseif ($activeTab !== 'sent-emails')
                 <p class="mt-3 text-sm text-slate-600">{{ $tabs[$activeTab] }} content is work in progress.</p>
             @endif
         </section>

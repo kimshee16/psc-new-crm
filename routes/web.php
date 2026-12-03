@@ -23,6 +23,7 @@ use App\Http\Controllers\OrganisationApplicationsController;
 use App\Http\Controllers\OrganisationsController;
 use App\Http\Controllers\OrganisationTasksController;
 use App\Http\Controllers\RecordNotesController;
+use App\Http\Controllers\RecordEmailController;
 use App\Http\Controllers\RfisController;
 use App\Http\Controllers\TasksController;
 use App\Http\Controllers\UserConfigurationController;
@@ -63,6 +64,12 @@ $registerRoutes = function () {
     });
 
     Route::middleware(['auth', 'active-user', 'crm-privilege'])->group(function () {
+        foreach (['clients', 'organisations', 'applications'] as $emailModule) {
+            Route::get('/'.$emailModule.'/{recordId}/email', [RecordEmailController::class, 'show'])
+                ->whereNumber('recordId')->name($emailModule.'.email');
+            Route::post('/'.$emailModule.'/{recordId}/email', [RecordEmailController::class, 'submit'])
+                ->whereNumber('recordId')->middleware('throttle:20,1')->name($emailModule.'.email.submit');
+        }
         Route::get('/walk-in-forms', [CounsellorIntakeFormController::class, 'index'])->name('counsellor-intake.index');
         Route::post('/{module}/{recordId}/notes', [RecordNotesController::class, 'save'])
             ->whereIn('module', ['clients', 'leads', 'applications'])->whereNumber('recordId')->name('notes.store');
