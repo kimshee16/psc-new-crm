@@ -23,6 +23,11 @@ class User extends Authenticatable
 
     public const ACCOUNT_TYPE_REGIONAL_MANAGER = 'Regional manager';
 
+    public function canOverrideServiceGst(): bool
+    {
+        return in_array($this->account_type, [self::ACCOUNT_TYPE_MANAGER, self::ACCOUNT_TYPE_REGIONAL_MANAGER, self::ACCOUNT_TYPE_ADMIN, 'Super Admin'], true);
+    }
+
     public const CONFIGURABLE_ROLES = ['Counsellor', self::ACCOUNT_TYPE_MANAGER, self::ACCOUNT_TYPE_REGIONAL_MANAGER, self::ACCOUNT_TYPE_ADMIN, 'Super Admin'];
 
     public const INVITE_STATUSES = ['Send Invite', 'Invite Sent', 'Restrict Access'];

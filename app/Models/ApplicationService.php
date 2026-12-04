@@ -35,6 +35,24 @@ class ApplicationService extends Model
             : ($this->details['name'] ?? self::TYPES[$this->type]);
     }
 
+    public function categoryLabel(): string
+    {
+        $group = $this->details['cost_group'] ?? match ($this->type) {
+            'consultation', 'gsr', 'agent' => 'psc',
+            'visa' => 'government',
+            'oshc', 'translation', 'afp', 'other' => 'third-party',
+            'cost' => ServiceCost::query()->find($this->details['cost_id'])?->group,
+            default => null,
+        };
+
+        return $group === 'government' ? 'Government fees' : (ServiceCost::GROUPS[$group] ?? 'Uncategorised');
+    }
+
+    public function gstCents(): int
+    {
+        return ($this->details['gst_applies'] ?? false) ? intdiv($this->total_cents + 5, 11) : 0;
+    }
+
     public const VISA_FEES = [
         'primary' => 'Base visa fee',
         'adult' => 'Additional applicant, 18 or over',

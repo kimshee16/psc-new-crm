@@ -31,7 +31,7 @@
             [
                 'id' => 'service-costs',
                 'label' => 'Service Costs',
-                'description' => 'Manage PSC costs and third-party costs.',
+                'description' => 'Manage Professional fees and third-party costs.',
                 'count' => $serviceCostCount,
             ],
             [

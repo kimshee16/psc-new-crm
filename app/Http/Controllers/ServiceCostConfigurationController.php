@@ -38,9 +38,10 @@ class ServiceCostConfigurationController extends Controller
         $data = $request->validateWithBag($cost->exists ? "cost-{$cost->id}" : "new-".(is_string($group) ? $group : ''), [
             'group' => $cost->exists ? ['prohibited'] : ['required', Rule::in(array_keys(ServiceCost::GROUPS))],
             'name' => ['required', 'string', 'max:150'],
-            'amount' => $group === 'psc'
+            'amount' => ($group === 'psc' || $cost->key === 'translation')
                 ? [$builtIn ? 'required' : 'nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:999999999.99']
                 : ['prohibited'],
+            'gst_enabled' => ['sometimes', 'boolean'],
             'description_required' => $builtIn ? ['prohibited'] : ['sometimes', 'boolean'],
         ]);
         $amount = $data['amount'] ?? null;
@@ -48,6 +49,7 @@ class ServiceCostConfigurationController extends Controller
             'group' => $group,
             'name' => $data['name'],
             'amount_cents' => $amount === null ? null : (int) round((float) $amount * 100),
+            'gst_enabled' => (bool) ($data['gst_enabled'] ?? false),
             'description_required' => (bool) ($data['description_required'] ?? false),
         ])->save();
 

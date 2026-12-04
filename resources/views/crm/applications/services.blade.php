@@ -4,38 +4,71 @@
 @endphp
 
 <div class="mt-4 space-y-3" id="application-service-list">
-    @forelse ($serviceRows as $service)
-        @php
-            $details = $service->details;
-        @endphp
-        <article class="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-slate-200 px-5 py-4">
-            <div class="min-w-0">
-                <h3 class="font-bold">{{ $service->serviceName() }}</h3>
-                @if ($service->type === 'oshc')
-                    <p class="text-sm text-slate-600">{{ $details['provider'] }} · {{ $details['cover'] }} · {{ \Illuminate\Support\Carbon::parse($details['starts'])->format('d/m/Y') }} – {{ \Illuminate\Support\Carbon::parse($details['ends'])->format('d/m/Y') }}</p>
-                    @if ($service->screenshot)
-                        <a class="text-sm text-[#1f7890] underline" href="{{ route('applications.services.screenshot', [$application, $service]) }}">Download screenshot</a>
-                    @endif
-                @elseif ($service->type === 'visa')
-                    <p class="text-sm text-slate-600">{{ collect($details['quantities'])->filter()->map(fn ($quantity, $key) => \App\Models\ApplicationService::VISA_FEES[$key].' × '.$quantity)->implode(' · ') }}</p>
-                @elseif (isset($details['quantity']))
-                    <p class="text-sm text-slate-600">{{ $details['quantity'] }}{{ $service->type === 'translation' ? ' page(s)' : '' }} × {{ $money($details['rate']) }}</p>
-                @elseif ($service->type === 'consultation')
-                    <p class="text-sm text-slate-600">{{ $details['duration'] }} minutes @if (isset($details['discount'])) · {{ $details['discount'] }}% discount @endif</p>
-                @elseif (isset($details['description']))
-                    <p class="whitespace-pre-wrap break-words text-sm text-slate-600">{{ $details['description'] }}</p>
-                @endif
-            </div>
-            <div class="flex items-center gap-5">
-                <strong class="tabular-nums">{{ $money($service->total_cents) }}</strong>
-                @if ($canEditServices)
-                    <button type="button" data-edit-service="{{ $service->id }}" aria-label="Edit {{ $service->serviceName() }}" class="text-sm font-semibold text-[#1f7890] underline">Edit</button>
-                @endif
-            </div>
-        </article>
-    @empty
+    @if ($serviceRows->isEmpty())
         <p class="rounded-lg border border-dashed border-slate-300 p-5 text-sm text-slate-600">No services added yet.</p>
-    @endforelse
+    @else
+        @php
+            $categories = $serviceRows->mapWithKeys(fn ($service) => [$service->id => $service->categoryLabel()]);
+            $categoryOrder = ['Professional fees' => 0, 'Government fees' => 1, 'Third-party costs' => 2];
+            $serviceRows = $serviceRows->sortBy(fn ($service) => $categoryOrder[$categories[$service->id]] ?? 3);
+        @endphp
+        <div class="overflow-x-auto rounded-lg border border-slate-200">
+            <table class="w-full text-left text-sm">
+                <thead class="bg-slate-100">
+                    <tr>
+                        <th scope="col" class="p-3">Service name</th>
+                        <th scope="col" class="p-3">Category</th>
+                        <th scope="col" class="p-3">GST</th>
+                        <th scope="col" class="p-3 text-right">Fee (AUD)</th>
+                        @if ($canEditServices)
+                            <th scope="col" class="p-3"><span class="sr-only">Actions</span></th>
+                        @endif
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200">
+                    @foreach ($serviceRows as $service)
+                        @php
+                            $details = $service->details;
+                        @endphp
+                        <tr>
+                            <td class="p-3">
+                                <strong>{{ $service->serviceName() }}</strong>
+                                @if ($service->type === 'oshc')
+                                    <p class="text-sm text-slate-600">{{ $details['provider'] }} · {{ $details['cover'] }} · {{ \Illuminate\Support\Carbon::parse($details['starts'])->format('d/m/Y') }} – {{ \Illuminate\Support\Carbon::parse($details['ends'])->format('d/m/Y') }}</p>
+                                    @if ($service->screenshot)
+                                        <a class="text-sm text-[#1f7890] underline" href="{{ route('applications.services.screenshot', [$application, $service]) }}">Download screenshot</a>
+                                    @endif
+                                @elseif ($service->type === 'visa')
+                                    <p class="text-sm text-slate-600">{{ collect($details['quantities'])->filter()->map(fn ($quantity, $key) => \App\Models\ApplicationService::VISA_FEES[$key].' × '.$quantity)->implode(' · ') }}</p>
+                                @elseif (isset($details['quantity']))
+                                    <p class="text-sm text-slate-600">{{ $details['quantity'] }}{{ $service->type === 'translation' ? ' page(s)' : '' }} × {{ $money($details['rate']) }}</p>
+                                @elseif ($service->type === 'consultation')
+                                    <p class="text-sm text-slate-600">{{ $details['duration'] }} minutes @if (isset($details['discount'])) · {{ $details['discount'] }}% discount @endif</p>
+                                @elseif (isset($details['description']))
+                                    <p class="whitespace-pre-wrap break-words text-sm text-slate-600">{{ $details['description'] }}</p>
+                                @endif
+                            </td>
+                            <td class="p-3">{{ $categories[$service->id] }}</td>
+                            <td class="p-3">
+                                @if ($details['gst_applies'] ?? false)
+                                    GST applies
+                                    <p class="text-slate-600">Before GST {{ $money($service->total_cents - $service->gstCents()) }} · GST {{ $money($service->gstCents()) }}</p>
+                                @else
+                                    No GST
+                                @endif
+                            </td>
+                            <td class="p-3 text-right font-semibold tabular-nums">{{ $money($service->total_cents) }}</td>
+                            @if ($canEditServices)
+                                <td class="p-3">
+                                    <button type="button" data-edit-service="{{ $service->id }}" aria-label="Edit {{ $service->serviceName() }}" class="font-semibold text-[#1f7890] underline">Edit</button>
+                                </td>
+                            @endif
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
     <div class="flex flex-wrap justify-between gap-3 rounded-lg bg-slate-100 px-5 py-4 font-bold">
         <span>Services subtotal (AUD)</span>
         <span class="tabular-nums text-[#1f7890]">{{ $money($serviceRows->sum('total_cents')) }}</span>
@@ -48,7 +81,7 @@
         $buttonClass = 'rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold';
         $costGroups = \App\Models\ServiceCost::query()->orderBy('id')->get()->groupBy('group');
         $configuredCosts = $costGroups->flatten(1)->mapWithKeys(fn ($cost) => [
-            $cost->key ?? 'cost-'.$cost->id => ['amount' => $cost->amount_cents, 'required' => $cost->description_required],
+            $cost->key ?? 'cost-'.$cost->id => ['amount' => $cost->amount_cents, 'required' => $cost->description_required, 'gst' => $cost->gst_enabled],
         ]);
         $rowsForEdit = $serviceRows->mapWithKeys(fn ($service) => [$service->id => [
             'type' => $service->selection(),
@@ -158,6 +191,9 @@
                     </div>
                 @endforeach
             </fieldset>
+            <label data-service-gst hidden class="text-sm font-semibold">
+                <input type="checkbox" name="apply_gst" value="1" @disabled(!auth()->user()->canOverrideServiceGst())> GST applies
+            </label>
             <div data-service-total hidden class="space-y-2 rounded-lg bg-sky-50 px-4 py-3">
                 <div data-consultation-subtotal hidden class="flex justify-between gap-3 text-sm">
                     <span></span><strong></strong>

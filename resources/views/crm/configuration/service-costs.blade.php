@@ -5,9 +5,8 @@
             <thead>
                 <tr>
                     <th scope="col">Service</th>
-                    @if ($group === 'psc')
-                        <th scope="col">Pre-fill amount (AUD)</th>
-                    @endif
+                    <th scope="col">Pre-fill amount (AUD)</th>
+                    <th scope="col">GST enabled</th>
                     <th scope="col">Description mandatory</th>
                     <th scope="col"><span class="sr-only">Actions</span></th>
                 </tr>
@@ -36,11 +35,16 @@
                                 <p class="mt-1 text-sm text-red-700">{{ $message }}</p>
                             @endforeach
                         </td>
-                        @if ($group === 'psc')
-                            <td>
+                        <td>
+                            @if ($group === 'psc' || $cost?->key === 'translation')
                                 <input form="{{ $formId }}" name="amount" aria-label="{{ $label }} amount in AUD" type="number" min="0" max="999999999.99" step="0.01" value="{{ $retry ? old('amount') : ($amount === null ? '' : number_format($amount / 100, 2, '.', '')) }}" class="config-control" @required($cost?->key !== null)>
-                            </td>
-                        @endif
+                            @else
+                                <span aria-hidden="true">&ndash;</span>
+                            @endif
+                        </td>
+                        <td>
+                            <input form="{{ $formId }}" type="checkbox" name="gst_enabled" value="1" aria-label="Enable GST for {{ $label }}" @checked($retry ? old('gst_enabled') : $cost?->gst_enabled)>
+                        </td>
                         <td>
                             @if ($cost?->key === null)
                                 <input form="{{ $formId }}" type="checkbox" name="description_required" value="1" aria-label="Require description for {{ $label }}" @checked($retry ? old('description_required') : $cost?->description_required)>

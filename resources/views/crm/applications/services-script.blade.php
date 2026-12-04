@@ -8,6 +8,18 @@
     const duration = form.elements.duration;
     const discount = form.elements.discount;
     const applyDiscount = form.querySelector('[data-apply-discount]');
+    const gst = form.elements.apply_gst;
+    const gstField = form.querySelector('[data-service-gst]');
+    const canOverrideGst = !gst.disabled;
+
+    function loadGst() {
+        const editingSameType = row?.type === type.value;
+        const enabled = editingSameType ? row.details.gst_enabled : configuredCosts[type.value]?.gst;
+        gstField.hidden = !enabled;
+        gst.disabled = !enabled || !canOverrideGst;
+        gst.checked = Boolean(editingSameType ? row.details.gst_applies : enabled);
+    }
+
     const amount = form.elements.amount;
     const screenshot = form.elements.screenshot;
     const error = form.querySelector('[role="alert"]');
@@ -141,6 +153,7 @@
         remove.hidden = !row;
         error.hidden = true;
         render();
+        loadGst();
         dialog.showModal();
     }
 
@@ -151,6 +164,7 @@
         remove.disabled = true;
         render();
         const body = method === 'DELETE' ? new FormData() : new FormData(form);
+        if (method !== 'DELETE' && !gst.disabled) body.set('apply_gst', gst.checked ? '1' : '0');
         body.set('_token', form.elements._token.value);
         if (method !== 'POST') body.set('_method', method);
 
@@ -188,6 +202,7 @@
         discount.value = sameType ? row.details.discount ?? '' : '';
         applyDiscount.checked = discount.value !== '';
         form.elements.description.value = sameType ? row.details.description ?? '' : '';
+        loadGst();
         const preset = configuredCosts[type.value]?.amount;
         amount.value = sameType ? row.details.amount ?? '' : isCustomCost() && preset != null ? (preset / 100).toFixed(2) : '';
         render();

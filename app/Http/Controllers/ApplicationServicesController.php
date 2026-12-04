@@ -34,6 +34,8 @@ class ApplicationServicesController extends Controller
                     || ($type === 'cost' && ! isset($matches[1]))) {
                     throw ValidationException::withMessages(['type' => 'Select an available service.']);
                 }
+                $gst = $request->validate(['apply_gst' => ['sometimes', 'boolean']]);
+                $cost = null;
                 $money = ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:999999999.99'];
                 $details = $request->validate(match ($type) {
                     'oshc' => [
@@ -95,6 +97,24 @@ class ApplicationServicesController extends Controller
                     [$details, $total] = $this->visaDetails($details, $row);
                 } else {
                     $total = (int) round((float) $details['amount'] * 100);
+                }
+
+                $gstEnabled = $sameService
+                    ? ($row->details['gst_enabled'] ?? false)
+                    : ($cost?->gst_enabled ?? false);
+                $previousGst = $sameService ? ($row->details['gst_applies'] ?? false) : $gstEnabled;
+                $details['gst_enabled'] = $gstEnabled;
+                $details['gst_applies'] = $gstEnabled && ($request->user()->canOverrideServiceGst()
+                    ? (bool) ($gst['apply_gst'] ?? $previousGst)
+                    : $previousGst);
+
+                $group = $sameService ? ($row->details['cost_group'] ?? null) : null;
+                $group ??= $cost?->group;
+                if ($group === null && $type === 'cost' && $sameService) {
+                    $group = ServiceCost::query()->find($details['cost_id'])?->group;
+                }
+                if ($group !== null) {
+                    $details['cost_group'] = $group;
                 }
 
                 $screenshot = $type === 'oshc' ? $row->screenshot : null;

@@ -10,6 +10,9 @@
             <h1 class="mt-3 text-[26px] font-bold">Application {{ $application->id }}</h1>
         @endif
         <p class="mt-2 text-sm text-slate-600">{{ $application->owner_name }} &middot; {{ $application->type_label }}@if ($application->category === 'Study') &middot; {{ $application->course ?: 'Course TBD' }}@endif</p>
+        @if ($application->category === 'Study' && app(\App\Support\PSC\CrmAccess::class)->allows(auth()->user(), 'applications', 'edit'))
+            @include('crm.applications.service-agreement-preview')
+        @endif
     </header>
     @include('crm.email.link', ['emailModule' => 'applications', 'emailRecordId' => $application->id])
     @if (session('success'))

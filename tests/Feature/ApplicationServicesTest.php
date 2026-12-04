@@ -29,7 +29,7 @@ class ApplicationServicesTest extends TestCase
         $consultation = ServiceCost::query()->where('key', 'consultation')->sole();
 
         $this->actingAs($admin)->get($configuration)->assertOk()
-            ->assertSeeInOrder(['PSC costs', 'Consultation', 'Third-party costs', 'Police clearance certificate']);
+            ->assertSeeInOrder(['Professional fees', 'Consultation', 'Third-party costs', 'Police clearance certificate']);
         $this->delete(route('configuration.service-costs.destroy', $consultation))->assertForbidden();
         $this->postJson($store, ['type' => 'consultation', 'duration' => 46])->assertJsonValidationErrors('duration');
         $this->postJson($store, ['type' => 'consultation', 'duration' => 45, 'discount' => 10])->assertOk();
@@ -61,6 +61,36 @@ class ApplicationServicesTest extends TestCase
             $fields + ['description' => 'Updated file review'])->assertOk();
         $this->get(route('applications.show', ['application' => $study, 'tab' => 'services']))
             ->assertOk()->assertSee('Updated file review')->assertSee('A$ 50.12');
+    }
+
+    public function test_gst_is_inclusive_and_only_managers_can_override_the_default(): void
+    {
+        $counsellor = User::factory()->create(['account_type' => 'Counsellor']);
+        $admin = User::factory()->create(['account_type' => 'Admin']);
+        $study = Application::create([
+            'category' => 'Study',
+            'primary_counsellor_id' => $counsellor->id,
+            'secondary_counsellor_id' => $admin->id,
+            'organisation_id' => Organisation::create(['name' => 'Test organisation'])->id,
+        ]);
+
+        $translation = ServiceCost::query()->where('key', 'translation')->sole();
+        $this->assertSame('third-party', $translation->group);
+        $this->assertSame(700, $translation->amount_cents);
+        ServiceCost::query()->where('key', 'consultation')->update(['gst_enabled' => true]);
+
+        $charge = ['type' => 'consultation', 'duration' => 60, 'apply_gst' => '0'];
+        $this->actingAs($counsellor)->postJson(route('applications.services.store', $study), $charge)->assertOk();
+        $service = $study->services()->sole();
+        $this->assertTrue($service->details['gst_applies']);
+        $this->assertSame(11000, $service->total_cents);
+        $this->assertSame(1000, $service->gstCents());
+
+        $this->actingAs($admin)->get(route('applications.show', ['application' => $study, 'tab' => 'services']))
+            ->assertOk()->assertSee('Before GST A$ 100.00')->assertSee('Create Service Agreement');
+        $this->patchJson(route('applications.services.update', [$study, $service]), $charge)->assertOk();
+        $this->assertFalse($service->refresh()->details['gst_applies']);
+        $this->assertSame(0, $service->gstCents());
     }
 
     public function test_study_services_use_configured_rates_and_are_scoped_to_the_application(): void
