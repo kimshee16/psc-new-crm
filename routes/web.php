@@ -26,12 +26,17 @@ use App\Http\Controllers\RecordNotesController;
 use App\Http\Controllers\RecordEmailController;
 use App\Http\Controllers\RfisController;
 use App\Http\Controllers\TasksController;
+use App\Http\Controllers\StudyIntakeController;
 use App\Http\Controllers\UserConfigurationController;
 use App\Http\Controllers\UserInvitationController;
 use App\Http\Controllers\WebsiteLeadFormController;
 use Illuminate\Support\Facades\Route;
 
 $registerRoutes = function () {
+    Route::get('/study-intake/{key}', [StudyIntakeController::class, 'show'])
+        ->middleware(['signed', 'throttle:30,1'])->name('study-intake.show');
+    Route::post('/study-intake/{key}', [StudyIntakeController::class, 'submit'])
+        ->middleware(['signed', 'throttle:10,1'])->name('study-intake.submit');
     Route::get('/invitation/{token}', [UserInvitationController::class, 'show'])->name('invitation.accept');
     Route::post('/invitation', [UserInvitationController::class, 'accept'])->middleware('throttle:6,1')->name('invitation.store');
     Route::get('/contact', [WebsiteLeadFormController::class, 'contact'])->name('website.contact');
@@ -108,6 +113,10 @@ $registerRoutes = function () {
         Route::get('/applications/{application}/linked-items', [ApplicationLinksController::class, 'edit'])->whereNumber('application')->name('applications.links.edit');
         Route::post('/applications/{application}/linked-items', [ApplicationLinksController::class, 'update'])->whereNumber('application')->name('applications.links.update');
         Route::get('/applications/{application}', [ApplicationsController::class, 'show'])->whereNumber('application')->name('applications.show');
+        Route::post('/applications/{application}/study-intake', [StudyIntakeController::class, 'send'])
+            ->whereNumber('application')->middleware('throttle:5,1')->name('applications.study-intake.send');
+        Route::patch('/applications/{application}/study-intake', [StudyIntakeController::class, 'correct'])
+            ->whereNumber('application')->name('applications.study-intake.correct');
         Route::patch('/applications/{application}', [ApplicationsController::class, 'update'])->whereNumber('application')->name('applications.update');
         Route::post('/applications/{application}/services', [\App\Http\Controllers\ApplicationServicesController::class, 'save'])->whereNumber('application')->name('applications.services.store');
         Route::patch('/applications/{application}/services/{service}', [\App\Http\Controllers\ApplicationServicesController::class, 'save'])->whereNumber(['application', 'service'])->name('applications.services.update');
