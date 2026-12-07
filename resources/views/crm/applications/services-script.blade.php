@@ -14,10 +14,10 @@
 
     function loadGst() {
         const editingSameType = row?.type === type.value;
-        const enabled = editingSameType ? row.details.gst_enabled : configuredCosts[type.value]?.gst;
+        const enabled = (editingSameType ? row.details.gst_enabled : null) ?? configuredCosts[type.value]?.gst;
         gstField.hidden = !enabled;
         gst.disabled = !enabled || !canOverrideGst;
-        gst.checked = Boolean(editingSameType ? row.details.gst_applies : enabled);
+        gst.checked = Boolean((editingSameType ? row.details.gst_applies : null) ?? enabled);
     }
 
     const amount = form.elements.amount;

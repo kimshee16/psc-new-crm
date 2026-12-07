@@ -99,10 +99,12 @@ class ApplicationServicesController extends Controller
                     $total = (int) round((float) $details['amount'] * 100);
                 }
 
-                $gstEnabled = $sameService
-                    ? ($row->details['gst_enabled'] ?? false)
-                    : ($cost?->gst_enabled ?? false);
-                $previousGst = $sameService ? ($row->details['gst_applies'] ?? false) : $gstEnabled;
+                $savedGst = $sameService ? ($row->details['gst_enabled'] ?? null) : null;
+                if ($savedGst === null && $sameService && $type === 'cost') {
+                    $cost = ServiceCost::query()->find($details['cost_id']);
+                }
+                $gstEnabled = $savedGst ?? $cost?->gst_enabled ?? false;
+                $previousGst = $sameService ? ($row->details['gst_applies'] ?? $gstEnabled) : $gstEnabled;
                 $details['gst_enabled'] = $gstEnabled;
                 $details['gst_applies'] = $gstEnabled && ($request->user()->canOverrideServiceGst()
                     ? (bool) ($gst['apply_gst'] ?? $previousGst)

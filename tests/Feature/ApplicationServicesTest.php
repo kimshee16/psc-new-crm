@@ -91,6 +91,14 @@ class ApplicationServicesTest extends TestCase
         $this->patchJson(route('applications.services.update', [$study, $service]), $charge)->assertOk();
         $this->assertFalse($service->refresh()->details['gst_applies']);
         $this->assertSame(0, $service->gstCents());
+
+        $legacy = $study->services()->create([
+            'type' => 'consultation', 'details' => ['duration' => 60, 'rate' => 11000], 'total_cents' => 11000,
+        ]);
+        $this->actingAs($counsellor)->patchJson(route('applications.services.update', [$study, $legacy]), $charge)
+            ->assertOk();
+        $this->assertTrue($legacy->refresh()->details['gst_applies']);
+        $this->assertSame(1000, $legacy->gstCents());
     }
 
     public function test_study_services_use_configured_rates_and_are_scoped_to_the_application(): void
