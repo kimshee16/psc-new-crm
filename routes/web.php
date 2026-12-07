@@ -172,6 +172,11 @@ $registerRoutes = function () {
         Route::patch('/holidays/{holiday}/cancel', [HolidaysController::class, 'cancel'])->name('holidays.cancel');
 
         Route::get('/configuration', [ConfigurationController::class, 'index'])->name('configuration');
+        Route::get('/configuration/service-agreements', [\App\Http\Controllers\ServiceAgreementConfigurationController::class, 'index'])->name('configuration.service-agreements');
+        Route::post('/configuration/service-agreements/templates', [\App\Http\Controllers\ServiceAgreementConfigurationController::class, 'saveTemplate'])->name('configuration.service-agreements.store');
+        Route::patch('/configuration/service-agreements/templates/{template}', [\App\Http\Controllers\ServiceAgreementConfigurationController::class, 'saveTemplate'])->whereNumber('template')->name('configuration.service-agreements.update');
+        Route::patch('/configuration/service-agreements/settings', [\App\Http\Controllers\ServiceAgreementConfigurationController::class, 'saveSettings'])->name('configuration.service-agreements.settings');
+        Route::get('/configuration/service-agreements/guide', [\App\Http\Controllers\ServiceAgreementConfigurationController::class, 'guide'])->name('configuration.service-agreements.guide');
         Route::get('/configuration/privileges', [RolePrivilegesController::class, 'index'])->name('role-privileges');
         Route::patch('/configuration/privileges/{role}', [RolePrivilegesController::class, 'update'])->name('role-privileges.update');
         Route::post('/configuration/migration-agents', [MigrationAgentConfigurationController::class, 'store'])->name('configuration.migration-agents.store');

@@ -35,6 +35,13 @@
                 'count' => $serviceCostCount,
             ],
             [
+                'id' => 'service-agreements',
+                'label' => 'Service Agreements',
+                'description' => 'Manage agreement templates and global settings.',
+                'url' => route('configuration.service-agreements'),
+                'count' => null,
+            ],
+            [
                 'id' => 'actions',
                 'label' => 'Actions',
                 'description' => 'Actions available to application types and subtypes.',
@@ -265,7 +272,7 @@
             <ul class="mt-1 grid gap-1">
                 @foreach ($configurationTabs as $tab)
                     <li>
-                        <a href="{{ route('configuration', ['tab' => $tab['id']]) }}"
+                        <a href="{{ $tab['url'] ?? route('configuration', ['tab' => $tab['id']]) }}"
                            title="{{ $tab['description'] }}"
                            @if ($activeConfigurationTab === $tab['id']) aria-current="page" @endif
                            class="flex min-h-9 items-center rounded-md px-2.5 py-1.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-[#123348]">
