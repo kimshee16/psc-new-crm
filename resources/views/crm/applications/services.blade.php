@@ -102,13 +102,14 @@
             <label class="block text-sm font-semibold">Service
                 <select name="type" required class="{{ $inputClass }}">
                     <option value="">Select a service</option>
-                    @foreach (['visa', 'oshc', 'agent'] as $type)
+                    @foreach ($application->category === 'Study' ? ['visa', 'oshc', 'agent'] : ['agent', 'government'] as $type)
                         <option value="{{ $type }}">{{ \App\Models\ApplicationService::TYPES[$type] }}</option>
                     @endforeach
                     @foreach (\App\Models\ServiceCost::GROUPS as $group => $heading)
                         @if ($costGroups->has($group))
                             <optgroup label="{{ $heading }}">
                                 @foreach ($costGroups[$group] as $cost)
+                                    @continue($application->category !== 'Study' && $cost->key === 'gsr')
                                     <option value="{{ $cost->key ?? 'cost-'.$cost->id }}">{{ $cost->name }}</option>
                                 @endforeach
                             </optgroup>
@@ -141,7 +142,12 @@
                     <textarea name="description" rows="3" maxlength="2000" class="{{ $inputClass }}"></textarea>
                 </label>
             </fieldset>
-            <fieldset data-service-types="oshc agent other cost" hidden>
+            <fieldset data-service-types="government" hidden>
+                <label class="block text-sm font-semibold">Charge name
+                    <input name="name" required maxlength="150" class="{{ $inputClass }}">
+                </label>
+            </fieldset>
+            <fieldset data-service-types="oshc agent other cost government" hidden>
                 <label class="block text-sm font-semibold"><span data-amount-label>Amount (AUD)</span>
                     <input type="number" name="amount" step="0.01" min="0" max="999999999.99" required class="{{ $inputClass }}">
                 </label>

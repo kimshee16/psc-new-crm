@@ -26,6 +26,7 @@
             <details class="relative">
                 <summary class="cursor-pointer rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold">Actions</summary>
                 <div class="absolute right-0 z-20 mt-2 w-60 space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm shadow-lg">
+                    @include('crm.applications.agreement-builder.link')
                     <button type="button" data-open-application-links class="block text-[#1f7890] underline">Link/Unlink Items</button>
                     <a href="{{ route('organisations.show', $application->organisation_id) }}" class="block text-[#1f7890] underline">Open organisation</a>
                     <a href="#nomination-google_drive_url" class="block text-[#1f7890] underline">Set Google Drive folder</a>

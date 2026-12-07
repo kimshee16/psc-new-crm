@@ -91,6 +91,8 @@ class ApplicationTabsTest extends TestCase
                 $response->assertSee('No '.strtolower($label).' records yet.')->assertSee('Save record');
             } elseif ($key === 'nominations') {
                 $response->assertSee('No nominations reference this SBS.');
+            } elseif ($key === 'services') {
+                $response->assertSee('Services subtotal (AUD)');
             } else {
                 $response->assertSee($label.' content is work in progress.');
             }

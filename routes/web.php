@@ -113,6 +113,12 @@ $registerRoutes = function () {
         Route::get('/applications/{application}/linked-items', [ApplicationLinksController::class, 'edit'])->whereNumber('application')->name('applications.links.edit');
         Route::post('/applications/{application}/linked-items', [ApplicationLinksController::class, 'update'])->whereNumber('application')->name('applications.links.update');
         Route::get('/applications/{application}', [ApplicationsController::class, 'show'])->whereNumber('application')->name('applications.show');
+        Route::get('/applications/{application}/service-agreement', [\App\Http\Controllers\ServiceAgreementBuilderController::class, 'show'])
+            ->whereNumber('application')->name('applications.agreement.builder.edit');
+        Route::post('/applications/{application}/service-agreement', [\App\Http\Controllers\ServiceAgreementBuilderController::class, 'create'])
+            ->whereNumber('application')->name('applications.agreement.builder.store');
+        Route::patch('/applications/{application}/service-agreement', [\App\Http\Controllers\ServiceAgreementBuilderController::class, 'save'])
+            ->whereNumber('application')->name('applications.agreement.builder.update');
         Route::post('/applications/{application}/study-intake', [StudyIntakeController::class, 'send'])
             ->whereNumber('application')->middleware('throttle:5,1')->name('applications.study-intake.send');
         Route::patch('/applications/{application}/study-intake', [StudyIntakeController::class, 'correct'])

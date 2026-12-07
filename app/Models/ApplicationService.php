@@ -14,6 +14,7 @@ class ApplicationService extends Model
         'gsr' => 'Genuine student requirement (GSR)',
         'consultation' => 'Consultation',
         'agent' => 'Agent fee',
+        'government' => 'Government charge',
         'other' => 'Other',
     ];
 
@@ -39,7 +40,7 @@ class ApplicationService extends Model
     {
         $group = $this->details['cost_group'] ?? match ($this->type) {
             'consultation', 'gsr', 'agent' => 'psc',
-            'visa' => 'government',
+            'visa', 'government' => 'government',
             'oshc', 'translation', 'afp', 'other' => 'third-party',
             'cost' => ServiceCost::query()->find($this->details['cost_id'])?->group,
             default => null,

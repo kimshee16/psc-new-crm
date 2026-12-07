@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Application;
 use App\Models\ApplicationService;
 use App\Models\ServiceCost;
+use App\Models\ServiceAgreementTemplate;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +30,7 @@ class ApplicationServicesController extends Controller
                 $selection = $request->validate(['type' => ['required', 'string', 'max:25']])['type'];
                 $sameService = $row->exists && $row->selection() === $selection;
                 $type = preg_match('/^cost-([1-9][0-9]{0,19})$/D', $selection, $matches) ? 'cost' : $selection;
+                abort_if($record->category !== 'Study' && in_array($type, ['visa', 'oshc', 'gsr'], true) && ! $sameService, 404);
                 if ((! isset(ApplicationService::TYPES[$type]) && $type !== 'cost')
                     || (in_array($type, ['afp', 'other'], true) && ! $sameService)
                     || ($type === 'cost' && ! isset($matches[1]))) {
@@ -46,6 +48,7 @@ class ApplicationServicesController extends Controller
                         'amount' => $money,
                     ],
                     'agent' => ['amount' => $money],
+                    'government' => ['amount' => $money, 'name' => ['required', 'string', 'max:150']],
                     'other' => ['amount' => $money, 'description' => ['required', 'string', 'max:2000']],
                     'translation', 'afp' => ['quantity' => ['required', 'integer', 'min:1', 'max:999']],
                     'consultation' => [
@@ -169,7 +172,8 @@ class ApplicationServicesController extends Controller
 
     private function studyApplication(Request $request, int $application, bool $lock = false): Application
     {
-        return Application::query()->assignedTo($request->user())->where('category', 'Study')
+        return Application::query()->assignedTo($request->user())
+            ->whereIn('category', ['Study', ...array_keys(ServiceAgreementTemplate::TYPES)])
             ->when($lock, fn ($query) => $query->lockForUpdate())->findOrFail($application);
     }
 

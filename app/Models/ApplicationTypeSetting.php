@@ -69,7 +69,7 @@ class ApplicationTypeSetting extends Model
 
         return array_filter($tabs, fn ($key) => match ($key) {
             'nominations' => $category === 'SBS',
-            'services' => $category === 'Study',
+            'services' => $category === 'Study' || isset(ServiceAgreementTemplate::TYPES[$category]),
             default => true,
         }, ARRAY_FILTER_USE_KEY);
     }
@@ -77,9 +77,9 @@ class ApplicationTypeSetting extends Model
     public static function defaultTabs(string $category): array
     {
         return match ($category) {
-            'Nomination' => self::NOMINATION_TABS,
-            'SBS' => self::SBS_TABS,
-            'Study' => [...self::DEFAULT_TABS, 'services'],
+            'Nomination' => [...self::NOMINATION_TABS, 'services'],
+            'SBS' => [...self::SBS_TABS, 'services'],
+            'Study', 'Visa', 'Assessment', 'Citizenship' => [...self::DEFAULT_TABS, 'services'],
             default => self::DEFAULT_TABS,
         };
     }

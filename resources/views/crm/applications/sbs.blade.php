@@ -19,6 +19,7 @@
             <p class="mt-1 text-sm text-slate-500">Sponsorship record</p>
         </div>
         <div class="flex flex-wrap items-center gap-3">
+            @include('crm.applications.agreement-builder.action')
             <a href="{{ route('applications.show', $application) }}" class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm">Cancel</a>
             <button type="submit" form="sbs-record-form" class="rounded-md bg-[#15638e] px-5 py-2 text-sm font-semibold text-white">Save changes</button>
         </div>

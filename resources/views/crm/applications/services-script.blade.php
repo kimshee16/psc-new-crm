@@ -202,6 +202,7 @@
         discount.value = sameType ? row.details.discount ?? '' : '';
         applyDiscount.checked = discount.value !== '';
         form.elements.description.value = sameType ? row.details.description ?? '' : '';
+        form.elements.name.value = sameType ? row.details.name ?? '' : '';
         loadGst();
         const preset = configuredCosts[type.value]?.amount;
         amount.value = sameType ? row.details.amount ?? '' : isCustomCost() && preset != null ? (preset / 100).toFixed(2) : '';
