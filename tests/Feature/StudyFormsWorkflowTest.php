@@ -88,6 +88,25 @@ class StudyFormsWorkflowTest extends TestCase
         }
     }
 
+    public function test_word_export_links_the_university_signature_image(): void
+    {
+        $template = app(\App\Support\PSC\StudyIntakeForm::class);
+        $response = app(\App\Support\PSC\StudyFormDocument::class)->word('University/VET application',
+            $template->sections('university'), [
+                'signature' => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aO9sAAAAASUVORK5CYII=',
+            ]);
+        $path = $response->getFile()->getPathname();
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($path));
+        $xml = simplexml_load_string($zip->getFromName('word/document.xml'));
+        $xml->registerXPathNamespace('rel', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships');
+        $this->assertSame('rId1', (string) $xml->xpath('//@rel:embed')[0]);
+        $this->assertStringContainsString('media/signature.png', $zip->getFromName('word/_rels/document.xml.rels'));
+        $this->assertSame("\x89PNG", substr($zip->getFromName('word/media/signature.png'), 0, 4));
+        $zip->close();
+        unlink($path);
+    }
+
     private function email(string $composer, string $recipient): array
     {
         $form = $this->get($composer)->assertOk()->viewData('studyForm');

@@ -73,7 +73,7 @@ class StudyFormDocument
                 .' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"'
                 .' xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
                 .' xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"'
-                .' xmlns:r="'.$base.'"><w:body>'.$body.'</w:body></w:document>');
+                .' xmlns:r="'.rtrim($base, '/').'"><w:body>'.$body.'</w:body></w:document>');
             if (! $zip->close()) {
                 throw new RuntimeException('Could not save the Word export.');
             }
