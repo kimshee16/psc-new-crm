@@ -19,6 +19,7 @@
             @csrf
             <input type="hidden" name="submission_id" value="{{ $submissionId }}">
             <p class="text-sm"><strong>From</strong> {{ $sender['name'] }} &lt;{{ $sender['address'] }}&gt;</p>
+            @unless($studyForm)
             <label class="block text-sm font-semibold">
                 Template
                 <select id="email-template" class="mt-1 block w-full rounded-md border border-slate-300 p-2">
@@ -28,23 +29,25 @@
                     @endforeach
                 </select>
             </label>
+            @endunless
             @foreach (['to' => 'To', 'cc' => 'CC', 'bcc' => 'BCC'] as $key => $label)
+                @continue($studyForm && $key !== 'to')
                 <label class="block text-sm font-semibold">
                     {{ $label }}
-                    <input name="{{ $key }}" value="{{ old($key, $key === 'to' ? $recipient : '') }}" maxlength="4000"
+                    <input name="{{ $key }}" value="{{ $studyForm ? $studyForm['recipient'] : old($key, $key === 'to' ? $recipient : '') }}" maxlength="4000" @readonly($studyForm)
                            class="mt-1 block w-full rounded-md border border-slate-300 p-2 font-normal">
                 </label>
             @endforeach
             <p class="text-sm text-slate-600">Separate email addresses with commas.</p>
             <label class="block text-sm font-semibold">
                 Subject
-                <input name="subject" value="{{ old('subject') }}" required maxlength="255"
+                <input name="subject" value="{{ old('subject', $studyForm['subject'] ?? '') }}" required maxlength="255"
                        class="mt-1 block w-full rounded-md border border-slate-300 p-2 font-normal">
             </label>
             <label class="block text-sm font-semibold">
                 Message
                 <textarea name="body" required maxlength="50000" rows="10"
-                          class="mt-1 block w-full rounded-md border border-slate-300 p-2 font-normal">{{ old('body') }}</textarea>
+                          class="mt-1 block w-full rounded-md border border-slate-300 p-2 font-normal">{{ old('body', $studyForm['body'] ?? '') }}</textarea>
             </label>
             <p class="text-sm text-slate-600">Merge fields {{ implode(', ', array_keys($fields)) }}</p>
             <label class="block text-sm font-semibold">
@@ -61,7 +64,7 @@
             <div class="flex flex-wrap gap-3">
                 @if ($deliveryAvailable)
                     <button type="submit" name="intent" value="send" class="order-3 rounded-md bg-[#15638e] px-4 py-2 text-sm font-semibold text-white">Send email</button>
-                    <button type="submit" name="intent" value="test" class="order-2 rounded-md border border-slate-300 px-4 py-2 text-sm font-semibold">Send test</button>
+                    @unless($studyForm)<button type="submit" name="intent" value="test" class="order-2 rounded-md border border-slate-300 px-4 py-2 text-sm font-semibold">Send test</button>@endunless
                 @endif
                 <button type="submit" name="intent" value="preview" class="order-1 rounded-md border border-slate-300 px-4 py-2 text-sm font-semibold">Preview</button>
             </div>
@@ -82,7 +85,7 @@
                 const subject = document.getElementById('email-preview-subject');
                 const body = document.getElementById('email-preview-body');
                 const files = document.getElementById('email-preview-attachments');
-                document.getElementById('email-template').addEventListener('change', event => {
+                document.getElementById('email-template')?.addEventListener('change', event => {
                     const template = templates[event.target.value];
                     if (!template) return;
                     form.elements.subject.value = template.subject;

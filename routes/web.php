@@ -121,6 +121,10 @@ $registerRoutes = function () {
             ->whereNumber('application')->name('applications.agreement.builder.update');
         Route::post('/applications/{application}/study-intake', [StudyIntakeController::class, 'send'])
             ->whereNumber('application')->middleware('throttle:5,1')->name('applications.study-intake.send');
+        Route::post('/applications/{application}/study-forms', [StudyIntakeController::class, 'prepare'])
+            ->whereNumber('application')->middleware('throttle:10,1')->name('applications.study-forms.prepare');
+        Route::get('/applications/{application}/study-forms/{intake}', [StudyIntakeController::class, 'view'])
+            ->whereNumber(['application', 'intake'])->name('applications.study-forms.view');
         Route::patch('/applications/{application}/study-intake', [StudyIntakeController::class, 'correct'])
             ->whereNumber('application')->name('applications.study-intake.correct');
         Route::patch('/applications/{application}', [ApplicationsController::class, 'update'])->whereNumber('application')->name('applications.update');

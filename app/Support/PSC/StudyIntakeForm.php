@@ -3,13 +3,17 @@
 namespace App\Support\PSC;
 
 use App\Models\Client;
+use App\Models\Lead;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 class StudyIntakeForm
 {
-    public function sections(): array
+    public function sections(string $template = 'legacy'): array
     {
+        if ($template !== 'legacy') {
+            return StudyApplicationTemplates::sections($template);
+        }
         $education = [
             'institution' => ['Institution name'], 'length' => ['Course length'],
             'year' => ['Year completed', 'year'], 'country' => ['Country'],
@@ -67,27 +71,35 @@ class StudyIntakeForm
         return $result;
     }
 
-    public function prefill(Client $client): array
+    public function prefill(Client $client, ?Lead $lead = null): array
     {
+        $firstName = $client->first_name ?: $lead?->first_name;
+        $middleName = $client->middle_name ?: $lead?->middle_name;
+        $surname = $client->surname ?: $lead?->surname;
+        $mobile = $client->mobile ?: (trim($client->phone_country_code.' '.$client->phone_number) ?: $lead?->mobile);
         return [
-            'first_name' => $client->first_name, 'middle_name' => $client->middle_name, 'surname' => $client->surname,
-            'dob' => $client->dob?->format('Y-m-d'), 'email' => $client->email,
-            'mobile' => $client->mobile ?: trim($client->phone_country_code.' '.$client->phone_number),
+            'first_name' => $firstName, 'middle_name' => $middleName, 'surname' => $surname,
+            'full_name' => implode(' ', array_filter([$firstName, $middleName, $surname])),
+            'dob' => ($client->dob ?? $lead?->dob)?->format('Y-m-d'), 'email' => $client->email,
+            'mobile' => $mobile,
             'home_address' => $client->overseas_address,
             'au_address' => implode(', ', array_filter([$client->street, $client->suburb, $client->state, $client->postcode])),
+            'au_mobile' => preg_match('/^(?:\+61|04)/', $mobile ?? '') ? $mobile : null,
         ];
     }
 
-    public function validated(Request $request): array
+    public function validated(Request $request, string $template = 'legacy'): array
     {
         $rules = [];
-        foreach ($this->sections() as $section) {
+        foreach ($this->sections($template) as $section) {
             foreach ($section[1] as $key => $field) {
                 $type = $field[1] ?? 'text';
-                $condition = $section[2] ?? $field[2] ?? null;
-                $rules[$key] = [$condition ? Rule::excludeIf(
-                    $request->boolean($condition) !== ($field[3] ?? true)
-                ) : 'sometimes', 'nullable', ...match ($type) {
+                $visible = $this->matches($request, $section[2] ?? null, $section[3] ?? true)
+                    && $this->matches($request, $field[2] ?? null, $field[3] ?? true);
+                if (! $visible) {
+                    continue;
+                }
+                $rules[$key] = ['sometimes', 'nullable', ...match ($type) {
                     'checkbox', 'yesno' => ['boolean'],
                     'date' => ['date_format:Y-m-d'],
                     'year' => ['integer', 'digits:4'],
@@ -95,16 +107,42 @@ class StudyIntakeForm
                     'usi' => ['regex:/\A[a-zA-Z0-9]{10}\z/'],
                     'textarea' => ['string', 'max:5000'],
                     'funds' => ['array', 'max:2'],
+                    'multi' => ['array', 'max:'.count($field[4])],
+                    'month' => ['date_format:Y-m'],
+                    'count' => ['integer', 'between:0,20'],
+                    'signature' => ['string', 'max:240000', function ($attribute, $value, $fail): void {
+                        $prefix = 'data:image/png;base64,';
+                        $bytes = str_starts_with($value, $prefix) ? base64_decode(substr($value, strlen($prefix)), true) : false;
+                        $image = $bytes === false ? false : @getimagesizefromstring($bytes);
+                        if (! $image || $image[2] !== IMAGETYPE_PNG || $image[0] > 800 || $image[1] > 300) {
+                            $fail('Draw a signature or choose a valid signature image.');
+                        }
+                    }],
                     default => is_array($type) ? [Rule::in($type)] : ['string', 'max:255'],
                 }];
+                if ($type === 'multi') {
+                    $rules[$key.'.*'] = ['distinct', Rule::in($field[4])];
+                }
             }
         }
         $rules['funds.*'] = ['distinct', Rule::in(['Self-funded', 'Family funded'])];
         $answers = $request->validate($rules);
-        if ($request->boolean('same_mobile')) {
+        if ($template === 'legacy' && $request->boolean('same_mobile')) {
             $answers['au_mobile'] = $answers['mobile'] ?? null;
         }
 
         return $answers;
+    }
+
+    private function matches(Request $request, ?string $key, bool|int|string $expected): bool
+    {
+        return match (true) {
+            $key === null => true,
+            $expected === 'blank' => blank($request->input($key)),
+            is_int($expected) => $request->integer($key) >= $expected
+                && ($key !== 'child_count' || $request->boolean('children')),
+            is_bool($expected) => $request->boolean($key) === $expected,
+            default => $request->input($key) === $expected,
+        };
     }
 }

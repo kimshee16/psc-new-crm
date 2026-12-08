@@ -31,7 +31,7 @@ class StudyIntakeTest extends TestCase
             $link = trim(last(explode("\n\n", $event->message->getTextBody())));
         });
 
-        $this->actingAs($admin)->get($forms)->assertOk()->assertSee('Email intake link');
+        $this->actingAs($admin)->get($forms)->assertOk()->assertSee('Send form');
         $this->post(route('applications.study-intake.send', $application))->assertRedirect($forms)->assertSessionHasNoErrors();
         $this->assertNotNull($link);
         Auth::forgetGuards();
@@ -53,7 +53,8 @@ class StudyIntakeTest extends TestCase
         $this->assertSame('Alex', $client->fresh()->first_name);
         $this->assertStringNotContainsString('Alexandra', $intake->getRawOriginal('answers'));
 
-        $this->actingAs($admin)->get($forms)->assertOk()->assertSee('Alexandra');
+        $this->actingAs($admin)->get(route('applications.study-forms.view', [$application, $intake]))
+            ->assertOk()->assertSee('Alexandra');
         $this->patch(route('applications.study-intake.correct', $application), [
             'first_name' => 'Alexandra', 'goals' => 'Complete a diploma.',
         ])->assertRedirect($forms)->assertSessionHasNoErrors();

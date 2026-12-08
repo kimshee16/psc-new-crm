@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Application;
 use App\Models\Client;
 use App\Models\Organisation;
+use App\Support\PSC\StudyFormEmail;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,20 +16,26 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 class RecordEmailController extends Controller
 {
-    public function show(Request $request, string $recordId): View
+    public function show(Request $request, string $recordId): View|Response
     {
         $context = $this->context($request, $recordId);
         $history = $this->history($context)->where('status', 'sent')->latest('sent_at')->paginate(15);
 
-        return view('crm.email.compose', $context + [
+        $data = $context + [
             'history' => $history,
             'templates' => config('record-email.templates', []),
             'submissionId' => (string) Str::uuid(),
-        ]);
+        ];
+
+        return $context['studyForm']
+            ? response()->view('crm.email.compose', $data)->header('Cache-Control', 'private, no-store')
+                ->header('Referrer-Policy', 'no-referrer')
+            : view('crm.email.compose', $data);
     }
 
     public function submit(Request $request, string $recordId): JsonResponse|RedirectResponse
@@ -64,6 +71,14 @@ class RecordEmailController extends Controller
         }
 
         $test = $data['intent'] === 'test';
+        $studyForm = $context['studyForm'];
+        if ($studyForm) {
+            if ($test || trim((string) ($data['to'] ?? '')) !== $studyForm['recipient']
+                || filled($data['cc'] ?? null) || filled($data['bcc'] ?? null)) {
+                throw ValidationException::withMessages(['to' => 'The private form link can only be sent to the linked client.']);
+            }
+            app(StudyFormEmail::class)->validateLink($studyForm, $body);
+        }
         $to = $this->addresses($test ? $request->user()->email : ($data['to'] ?? ''), 'to');
         $cc = $test ? [] : $this->addresses($data['cc'] ?? '', 'cc');
         $bcc = $test ? [] : $this->addresses($data['bcc'] ?? '', 'bcc');
@@ -134,6 +149,11 @@ class RecordEmailController extends Controller
 
         if (! $test) {
             $attempt->update(['status' => 'sent', 'sent_at' => now()]);
+            if ($studyForm) {
+                app(StudyFormEmail::class)->recordDelivery($studyForm);
+
+                return redirect($context['recordUrl'])->with('success', 'Study form email sent.');
+            }
         }
         return redirect($context['composerUrl'])->with('success', $test ? 'Test email sent to your account address.' : 'Email sent and added to the record history.');
     }
@@ -162,11 +182,13 @@ class RecordEmailController extends Controller
         $recipient = $organisation ? $contact?->email : ($client?->email ?: $lead?->email);
         $sender = $user->officeSenderIdentity();
         $transport = config('mail.mailers.'.config('mail.default').'.transport');
+        $studyForm = $record instanceof Application ? app(StudyFormEmail::class)->context($request, $record) : null;
 
         return [
             'module' => $module, 'record' => $record, 'name' => $name, 'reference' => $reference,
-            'recordUrl' => route($module.'.show', [$recordId]),
-            'composerUrl' => route($module.'.email', [$recordId]),
+            'recordUrl' => $studyForm ? route('applications.show', ['application' => $record, 'tab' => 'forms']) : route($module.'.show', [$recordId]),
+            'composerUrl' => $studyForm['url'] ?? route($module.'.email', [$recordId]),
+            'studyForm' => $studyForm,
             'sender' => $sender, 'recipient' => $recipient,
             'deliveryAvailable' => $transport && $transport !== 'log' && ($transport !== 'array' || app()->environment('testing')),
             'canSend' => app(\App\Support\PSC\CrmAccess::class)->allows($user, $module, 'edit'),

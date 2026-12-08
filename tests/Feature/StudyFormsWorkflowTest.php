@@ -1,0 +1,99 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Application;
+use App\Models\Client;
+use App\Models\StudyIntake;
+use App\Models\StudyIntakeVersion;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+class StudyFormsWorkflowTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_the_composer_tracks_delivery_and_the_client_can_resume_and_resubmit(): void
+    {
+        $admin = User::factory()->create(['account_type' => 'Admin']);
+        $client = Client::create([
+            'client_id' => 6000, 'first_name' => 'Alex', 'surname' => 'Example', 'mobile' => '0400000000',
+            'email' => 'alex@example.test', 'nationality' => '', 'current_location' => '', 'admin_office' => 'Melbourne',
+            'primary_counsellor' => $admin->name,
+        ]);
+        $application = Application::create(['category' => 'Study', 'client_id' => $client->id, 'primary_counsellor_id' => $admin->id]);
+        $forms = route('applications.show', ['application' => $application, 'tab' => 'forms']);
+        $this->actingAs($admin)->get($forms)->assertOk()->assertSee('College application')->assertSee('University/VET application');
+        $send = route('applications.study-forms.prepare', $application);
+        $composer = $this->post($send, ['template' => 'college'])->assertRedirect()->headers->get('Location');
+        $this->post($send, ['template' => 'university'])->assertRedirect();
+        $this->assertDatabaseCount('study_intakes', 2);
+        $intake = StudyIntake::where('template', 'college')->sole();
+        [$link, $payload] = $this->email($composer, $client->email);
+        $this->get($link)->assertNotFound();
+        $this->post($composer, array_replace($payload, ['to' => 'wrong@example.test']))->assertSessionHasErrors('to');
+        $this->post($composer, $payload)->assertRedirect($forms)->assertSessionHasNoErrors();
+        $this->assertSame('Sent', $intake->fresh()->status());
+        $this->assertSame($client->email, $intake->fresh()->sent_to);
+
+        Auth::forgetGuards();
+        $this->flushSession();
+        $this->get($link)->assertOk()->assertSee('Alex Example')->assertSee('Timetable preference');
+        $this->post($link, ['revision' => 0, 'intent' => 'draft', 'college' => 'Demo College', 'timetable' => ['AM', 'PM']])
+            ->assertRedirect($link)->assertSessionHasNoErrors();
+        $this->get($link)->assertOk()->assertSee('Demo College');
+        $this->assertSame('In progress', $intake->fresh()->status());
+        $this->post($link, ['revision' => 1, 'college' => 'Demo College', 'course' => 'Certificate'])
+            ->assertRedirect($link)->assertSessionHasNoErrors();
+        $this->get($link)->assertOk()->assertSee('Your responses have been submitted.')->assertDontSee('Certificate');
+        $this->post($link, ['revision' => 2, 'course' => 'Unauthorised update'])->assertRedirect($link);
+        $this->assertSame('Certificate', $intake->fresh()->answers['course']);
+
+        $view = route('applications.study-forms.view', [$application, $intake]);
+        $this->actingAs($admin)->get($view.'?version=1')->assertOk()->assertSee('Demo College')->assertDontSee('value="Certificate"', false);
+        $this->get($view.'?export=print')->assertOk()->assertSee('Certificate');
+        $word = $this->get($view.'?export=word')->assertDownload('study-form.docx');
+        $zip = new \ZipArchive;
+        $path = $word->baseResponse->getFile()->getPathname();
+        $this->assertTrue($zip->open($path));
+        $this->assertStringContainsString('Certificate', $zip->getFromName('word/document.xml'));
+        $zip->close();
+        unlink($path);
+
+        $more = route('applications.email', ['recordId' => $application->id, 'study_form' => $intake->id, 'purpose' => 'more']);
+        [, $followUp] = $this->email($more, $client->email);
+        $this->post($more, $followUp)->assertRedirect($forms)->assertSessionHasNoErrors();
+        $this->assertSame('In progress', $intake->fresh()->status());
+        $this->get($link)->assertOk()->assertSee('Certificate');
+        $this->post($link, ['revision' => 3, 'course' => 'Diploma'])->assertRedirect($link)->assertSessionHasNoErrors();
+        $this->assertSame('Diploma', $intake->fresh()->answers['course']);
+        $this->assertSame('Certificate', StudyIntakeVersion::where('study_intake_id', $intake->id)->where('version', 2)->sole()->answers['course']);
+    }
+
+    public function test_university_conditions_exclude_hidden_or_out_of_range_fields(): void
+    {
+        $form = app(\App\Support\PSC\StudyIntakeForm::class);
+        $answers = $form->validated(\Illuminate\Http\Request::create('/', 'POST', [
+            'children' => '1', 'child_count' => '2', 'child_2_name' => 'Second Child', 'child_3_name' => 'Hidden',
+            'employment_count' => '1', 'job_1_current' => '1', 'job_1_to' => '2026-01-01',
+            'school_status' => 'Incomplete', 'school_expected' => '2027-06', 'visited' => '0', 'visited_details' => 'Hidden',
+        ]), 'university');
+        $this->assertSame('Second Child', $answers['child_2_name']);
+        $this->assertSame('2027-06', $answers['school_expected']);
+        foreach (['child_3_name', 'job_1_to', 'visited_details'] as $key) {
+            $this->assertArrayNotHasKey($key, $answers);
+        }
+    }
+
+    private function email(string $composer, string $recipient): array
+    {
+        $form = $this->get($composer)->assertOk()->viewData('studyForm');
+        preg_match('~https?://[^\s]+~', $form['body'], $matches);
+
+        return [$matches[0], ['to' => $recipient, 'intent' => 'send', 'submission_id' => (string) Str::uuid(),
+            'subject' => $form['subject'], 'body' => $form['body']]];
+    }
+}
