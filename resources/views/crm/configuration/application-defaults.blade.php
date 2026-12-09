@@ -24,6 +24,28 @@
     @endif
     </div>
     <input type="hidden" name="catalogs_present" value="1">
+    @if($category === 'Study')
+        @php
+            $templateKey = \App\Models\StudyIntake::TEMPLATE_SETTING;
+            $templates = \App\Models\StudyIntake::TEMPLATES;
+            $enabledTemplates = $useOld ? (array) old($templateKey, []) : ($defaults[$templateKey] ?? $setting?->defaults[$templateKey] ?? array_keys($templates));
+        @endphp
+        <fieldset @class(['rounded-md border border-yellow-500 p-2' => $overrides[$templateKey] ?? false])>
+            <legend class="text-sm font-semibold">Study form templates</legend>
+            <input type="hidden" name="study_form_templates_present" value="1">
+            <div class="mt-2 grid gap-2">
+                @foreach($templates as $key => $label)
+                    <label class="flex items-center gap-2 text-sm">
+                        <input type="checkbox" name="{{ $templateKey }}[]" value="{{ $key }}" @checked(in_array($key, $enabledTemplates, true))>
+                        {{ $label }}
+                    </label>
+                @endforeach
+            </div>
+            @if($overrides[$templateKey] ?? false)
+                <button type="submit" form="{{ $resetFormId }}" name="section" value="{{ $templateKey }}" class="mt-1 text-sm underline">Reset Study form templates to type default</button>
+            @endif
+        </fieldset>
+    @endif
     @foreach (\App\Models\ApplicationTypeSetting::LIST_FIELDS as $key => $fieldLabel)
         <div @class(['rounded-md border border-yellow-500 p-2' => $overrides[$key] ?? false])>
         @if (isset(\App\Models\ApplicationCatalogEntry::LABELS[$key]))

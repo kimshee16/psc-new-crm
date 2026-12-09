@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\ApplicationCatalogEntry;
 use App\Models\ApplicationTypeSetting;
 use App\Models\ApplicationWorkflow;
+use App\Models\StudyIntake;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,6 +30,7 @@ class ApplicationTypeConfigurationController extends Controller
                 'section' => ['required', Rule::in([
                     'checkpoint_ids', 'migration_agent_id', 'service_agreement_id', 'tabs',
                     ...array_keys(ApplicationTypeSetting::LIST_FIELDS),
+                    ...($category === 'Study' ? [StudyIntake::TEMPLATE_SETTING] : []),
                 ])],
             ]);
 
@@ -50,7 +52,11 @@ class ApplicationTypeConfigurationController extends Controller
                     unset($defaults['migration_agent_id']);
                     $defaults[$section] = $section === 'tabs'
                         ? ($setting?->tabs ?? ApplicationTypeSetting::defaultTabs($category))
-                        : ($setting?->defaults[$section] ?? ($section === 'service_agreement_id' ? null : []));
+                        : ($setting?->defaults[$section] ?? match ($section) {
+                            'service_agreement_id' => null,
+                            StudyIntake::TEMPLATE_SETTING => array_keys(StudyIntake::TEMPLATES),
+                            default => [],
+                        });
                     $workflow->defaults = $defaults;
                 }
 
@@ -98,6 +104,11 @@ class ApplicationTypeConfigurationController extends Controller
             }
         }
         $rules['catalogs_present'] = ['sometimes', Rule::in(['1'])];
+        if ($category === 'Study') {
+            $rules['study_form_templates_present'] = ['sometimes', Rule::in(['1'])];
+            $rules[StudyIntake::TEMPLATE_SETTING] = ['sometimes', 'array', 'max:'.count(StudyIntake::TEMPLATES)];
+            $rules[StudyIntake::TEMPLATE_SETTING.'.*'] = ['required', 'string', 'distinct', Rule::in(array_keys(StudyIntake::TEMPLATES))];
+        }
 
         $tabs = array_keys(ApplicationTypeSetting::TABS);
         $rules['tabs'] = ['sometimes', 'array', 'max:'.count($tabs)];
@@ -119,6 +130,11 @@ class ApplicationTypeConfigurationController extends Controller
         $defaults = [
             'service_agreement_id' => isset($data['service_agreement_id']) ? (int) $data['service_agreement_id'] : null,
         ];
+        if ($category === 'Study') {
+            $defaults[StudyIntake::TEMPLATE_SETTING] = isset($data['study_form_templates_present'])
+                ? array_keys(array_intersect_key(StudyIntake::TEMPLATES, array_fill_keys($data[StudyIntake::TEMPLATE_SETTING] ?? [], true)))
+                : ($existingDefaults[StudyIntake::TEMPLATE_SETTING] ?? array_keys(StudyIntake::TEMPLATES));
+        }
 
         foreach (ApplicationTypeSetting::LIST_FIELDS as $key => $label) {
             if (isset(ApplicationCatalogEntry::LABELS[$key])) {
@@ -175,7 +191,10 @@ class ApplicationTypeConfigurationController extends Controller
             $removedTabs = array_diff($previousTabs, $attributes['tabs']);
             $previousDefaults = $setting->defaults ?? [];
             $changedDefaults = array_filter($attributes['defaults'] ?? [],
-                fn ($value, $key) => $value !== ($previousDefaults[$key] ?? (is_array($value) ? [] : null)),
+                fn ($value, $key) => $value !== ($previousDefaults[$key] ?? match ($key) {
+                    StudyIntake::TEMPLATE_SETTING => array_keys(StudyIntake::TEMPLATES),
+                    default => is_array($value) ? [] : null,
+                }),
                 ARRAY_FILTER_USE_BOTH);
             $checkpointsChanged = isset($attributes['checkpoint_ids'])
                 && $attributes['checkpoint_ids'] !== ($setting->checkpoint_ids ?? []);

@@ -16,6 +16,37 @@ class StudyFormsWorkflowTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_study_form_assignment_filters_the_picker_and_prevents_direct_sending(): void
+    {
+        $admin = User::factory()->create(['account_type' => 'Admin']);
+        $client = Client::create([
+            'client_id' => 6001, 'first_name' => 'Sam', 'surname' => 'Example', 'mobile' => '',
+            'email' => 'sam@example.test', 'nationality' => '', 'current_location' => '',
+            'admin_office' => 'Melbourne', 'primary_counsellor' => $admin->name,
+        ]);
+        $workflow = \App\Models\ApplicationWorkflow::create(['category' => 'Study', 'name' => 'Demo subtype']);
+        $application = Application::create(['category' => 'Study', 'client_id' => $client->id,
+            'primary_counsellor_id' => $admin->id, 'application_workflow_id' => $workflow->id]);
+        $forms = route('applications.show', ['application' => $application, 'tab' => 'forms']);
+        $configure = route('configuration.application-types.update');
+        $this->actingAs($admin)->get(route('configuration', ['tab' => 'application-types']))
+            ->assertOk()->assertSee('Study form templates');
+        $this->patch($configure, ['mode' => 'type', 'category' => 'Study', 'tabs' => ['forms'],
+            'study_form_templates_present' => '1', 'study_form_templates' => ['college']])->assertSessionHasNoErrors();
+        $this->get($forms)->assertOk()->assertSee('College application')->assertDontSee('University/VET application');
+        $send = route('applications.study-forms.prepare', $application);
+        $this->from($forms)->post($send, ['template' => 'university'])->assertSessionHasErrors('template');
+        $this->assertDatabaseCount('study_intakes', 0);
+
+        $this->patch($configure, ['mode' => 'subtype', 'category' => 'Study', 'workflow_id' => $workflow->id,
+            'study_form_templates_present' => '1', 'study_form_templates' => ['university']])->assertSessionHasNoErrors();
+        $this->get($forms)->assertOk()->assertDontSee('College application')->assertSee('University/VET application');
+        $this->post($send, ['template' => 'university'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->patch($configure, ['mode' => 'reset', 'category' => 'Study', 'workflow_id' => $workflow->id,
+            'section' => 'study_form_templates'])->assertSessionHasNoErrors();
+        $this->get($forms)->assertOk()->assertSee('College application')->assertDontSee('University/VET application');
+    }
+
     public function test_the_composer_tracks_delivery_and_the_client_can_resume_and_resubmit(): void
     {
         $admin = User::factory()->create(['account_type' => 'Admin']);

@@ -25,6 +25,9 @@ class StudyIntakeController extends Controller
         $data = $request->validate(['template' => ['required', Rule::in(array_keys(StudyIntake::TEMPLATES))]]);
         $intake = DB::transaction(function () use ($request, $application, $data): StudyIntake {
             $record = $this->staffRecord($request, $application, lock: true);
+            if (! isset(StudyIntake::templatesFor($record)[$data['template']])) {
+                throw ValidationException::withMessages(['template' => 'This form is disabled for the application type or subtype.']);
+            }
             if (! filter_var($record->client?->email, FILTER_VALIDATE_EMAIL)) {
                 throw ValidationException::withMessages(['email' => 'Add a valid client email address first.']);
             }

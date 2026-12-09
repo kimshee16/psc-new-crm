@@ -42,6 +42,12 @@
                             ?? ($workflow->defaults === null ? ($defaults['migration_agent_id'] ?? null) : null);
                         $checkpointIds = $workflow->checkpoint_ids ?? $setting?->checkpoint_ids ?? [];
                         $parentDefaults = $setting?->defaults ?? [];
+                        if ($category === 'Study') {
+                            $key = \App\Models\StudyIntake::TEMPLATE_SETTING;
+                            $allTemplates = array_keys(\App\Models\StudyIntake::TEMPLATES);
+                            $overriddenSections[$key] = ($defaults[$key] ?? $parentDefaults[$key] ?? $allTemplates)
+                                !== ($parentDefaults[$key] ?? $allTemplates);
+                        }
                         $overriddenSections = [];
                         foreach (\App\Models\ApplicationTypeSetting::LIST_FIELDS as $key => $fieldLabel) {
                             $overriddenSections[$key] = ($defaults[$key] ?? []) !== ($parentDefaults[$key] ?? []);
