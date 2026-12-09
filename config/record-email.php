@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'mailer' => env('RECORD_EMAIL_MAILER'),
+
     'templates' => [
         'Record update' => [
             'subject' => 'Update on {record_reference}',

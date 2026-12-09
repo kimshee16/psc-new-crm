@@ -83,4 +83,23 @@ class RecordEmailTest extends TestCase
         ])->assertUnprocessable()->assertJsonValidationErrors('send');
         $this->assertDatabaseCount('record_emails', 0);
     }
+
+    public function test_a_record_mailer_cannot_fall_back_to_logging_a_client_message(): void
+    {
+        config(['record-email.mailer' => 'failover', 'mail.mailers.failover.mailers' => ['array', 'log']]);
+        $user = User::factory()->create();
+        $organisation = Organisation::create(['name' => 'Acme', 'created_by_user_id' => $user->id]);
+        $url = route('organisations.email', $organisation);
+        $data = [
+            'intent' => 'send', 'submission_id' => (string) Str::uuid(),
+            'to' => 'alex@example.test', 'subject' => 'Update', 'body' => 'Hi Alex',
+        ];
+        $this->actingAs($user)->postJson($url, $data)->assertUnprocessable()->assertJsonValidationErrors('send');
+        $this->assertDatabaseCount('record_emails', 0);
+
+        config(['record-email.mailer' => 'array', 'mail.default' => 'log']);
+        $this->post($url, $data)->assertRedirect($url)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('record_emails', ['status' => 'sent']);
+        $this->assertSame('log', config('mail.default'));
+    }
 }

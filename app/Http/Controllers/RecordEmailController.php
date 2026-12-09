@@ -109,7 +109,7 @@ class RecordEmailController extends Controller
         }
 
         try {
-            $sent = Mail::raw($body, function (Message $message) use ($context, $subject, $to, $cc, $bcc, $attachments, $test): void {
+            $sent = Mail::mailer($context['mailer'])->raw($body, function (Message $message) use ($context, $subject, $to, $cc, $bcc, $attachments, $test): void {
                 $message->from($context['sender']['address'], $context['sender']['name'])
                     ->to($to)->subject($test ? '[TEST] '.$subject : $subject);
                 if ($cc !== []) {
@@ -181,7 +181,7 @@ class RecordEmailController extends Controller
         };
         $recipient = $organisation ? $contact?->email : ($client?->email ?: $lead?->email);
         $sender = $user->officeSenderIdentity();
-        $transport = config('mail.mailers.'.config('mail.default').'.transport');
+        $mailer = config('record-email.mailer') ?: config('mail.default');
         $studyForm = $record instanceof Application ? app(StudyFormEmail::class)->context($request, $record) : null;
 
         return [
@@ -190,7 +190,8 @@ class RecordEmailController extends Controller
             'composerUrl' => $studyForm['url'] ?? route($module.'.email', [$recordId]),
             'studyForm' => $studyForm,
             'sender' => $sender, 'recipient' => $recipient,
-            'deliveryAvailable' => $transport && $transport !== 'log' && ($transport !== 'array' || app()->environment('testing')),
+            'mailer' => $mailer,
+            'deliveryAvailable' => is_string($mailer) && $this->supportsDelivery($mailer),
             'canSend' => app(\App\Support\PSC\CrmAccess::class)->allows($user, $module, 'edit'),
             'fields' => [
                 '{record_name}' => $name,
@@ -199,6 +200,24 @@ class RecordEmailController extends Controller
                 '{sender_name}' => $sender['name'],
             ],
         ];
+    }
+
+    private function supportsDelivery(string $mailer, array $visited = []): bool
+    {
+        if (in_array($mailer, $visited, true)) {
+            return false;
+        }
+        $configuration = config('mail.mailers.'.$mailer);
+        $transport = $configuration['transport'] ?? null;
+
+        if (in_array($transport, ['failover', 'roundrobin'], true)) {
+            $children = $configuration['mailers'] ?? [];
+            return $children !== [] && collect($children)->every(
+                fn ($child) => is_string($child) && $this->supportsDelivery($child, [...$visited, $mailer])
+            );
+        }
+
+        return filled($transport) && $transport !== 'log' && ($transport !== 'array' || app()->environment('testing'));
     }
 
     private function history(array $context): \Illuminate\Database\Query\Builder
