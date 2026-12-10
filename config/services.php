@@ -28,6 +28,14 @@ return [
         'key' => env('RESEND_KEY'),
     ],
 
+    'docusign_sandbox' => [
+        'integration_key' => env('DOCUSIGN_INTEGRATION_KEY'),
+        'user_id' => env('DOCUSIGN_USER_ID'),
+        'account_id' => env('DOCUSIGN_ACCOUNT_ID'),
+        'private_key' => env('DOCUSIGN_PRIVATE_KEY'),
+        'consent_redirect_uri' => env('DOCUSIGN_CONSENT_REDIRECT_URI', env('APP_URL')),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

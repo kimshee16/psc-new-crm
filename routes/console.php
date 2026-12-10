@@ -45,3 +45,24 @@ Artisan::command('sbs:expire', function (SbsRecord $records) {
 })->purpose('Expire SBS and Labour Agreement records when their expiry date is reached');
 
 Schedule::command('sbs:expire')->everyMinute()->withoutOverlapping();
+
+Artisan::command('docusign:sandbox-check {--consent-url : Print the one-time sandbox consent URL}', function (\App\Services\DocuSignSandbox $sandbox) {
+    try {
+        if ($this->option('consent-url')) {
+            $this->line($sandbox->consentUrl());
+        } else {
+            $sandbox->verifyConnection();
+            $this->info('Authenticated and read the configured DocuSign sandbox account.');
+        }
+    } catch (\Illuminate\Http\Client\ConnectionException) {
+        $this->error('Could not reach DocuSign sandbox. Check outbound HTTPS connectivity.');
+
+        return 1;
+    } catch (RuntimeException $exception) {
+        $this->error($exception->getMessage());
+
+        return 1;
+    }
+
+    return 0;
+})->purpose('Verify PSC CRM access to the DocuSign sandbox');
