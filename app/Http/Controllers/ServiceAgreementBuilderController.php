@@ -23,6 +23,7 @@ class ServiceAgreementBuilderController extends Controller
         $record = $this->application($request, $application);
         $template = ServiceAgreementTemplate::defaultFor($record->category, $record->application_workflow_id);
         $agreement = $this->active($record);
+        abort_if($agreement && (int) $agreement->client_id !== (int) $record->client_id, 409, 'The client on this application has changed.');
         $problem = $agreement ? [] : $builder->problems($record, $template);
         $stage = $agreement ? max(1, min($request->integer('stage', $agreement->stage), $agreement->stage)) : 1;
         $draft = $agreement?->draft ?? [];
@@ -31,13 +32,18 @@ class ServiceAgreementBuilderController extends Controller
         $agent = $agents->get($draft['agent_id'] ?? null);
         $configuration = ServiceAgreementSetting::findOrFail(1);
         $settings = $configuration->values();
+        $fees = $builder->fees($record, $draft['costs'] ?? []);
+        $signature = $agreement && $stage >= 5 && $agent ? $this->signature($agent) : null;
 
         return response()->view('crm.applications.agreement-builder.index', [
             'title' => 'PSC CRM - Service Agreement', 'record' => $record, 'agreement' => $agreement,
             'problem' => $problem, 'stage' => $stage, 'draft' => $draft, 'agents' => $agents, 'agent' => $agent,
-            'signature' => $agreement && $stage === 5 && $agent ? $this->signature($agent) : null,
+            'signature' => $signature,
             'subtype' => $builder->subtype($record), 'address' => $builder->address($record),
-            'fees' => $builder->fees($record, $draft['costs'] ?? []),
+            'fees' => $fees,
+            'reviewChecks' => $agreement && $stage >= 5
+                ? $builder->reviewChecks($record, $draft, $fees, $signature !== null, $this->guideAvailable($configuration))
+                : [],
             'variants' => $agreement && $stage === 2 ? $builder->variants($record)->get() : collect(),
             'guideName' => $configuration->guide_name ?? 'OMARA-Consumer-Guide.pdf',
             'subject' => strtr($settings['subject'], ['{subclass}' => (string) $builder->subtype($record)]),
@@ -102,12 +108,15 @@ class ServiceAgreementBuilderController extends Controller
                 $agreement->service_agreement_template_version_id = $version->id;
                 $next = 2;
             } else {
+                if ($stage >= 5) {
+                    $this->validateReview($record, $builder, $draft);
+                }
                 $updates = match ($stage) {
                     1 => $this->parties($request, $builder),
                     2 => $this->scope($request),
                     3 => $this->costs($request, $builder, $record, $draft['costs']),
                     4 => $this->instalments($request, $builder, $record, $draft),
-                    5 => $this->review($record, $builder, $draft),
+                    5 => [],
                     6 => $this->email($request),
                 };
                 $draft = $updates + $draft;
@@ -118,6 +127,25 @@ class ServiceAgreementBuilderController extends Controller
 
         return $this->back($application, $action === 'continue' ? min(6, $stage + 1) : $stage)
             ->with('success', 'Agreement draft saved.');
+    }
+
+    private function validateReview(Application $record, ServiceAgreementBuilder $builder, array $draft): void
+    {
+        $agent = MigrationAgent::find($draft['agent_id'] ?? null);
+        $configuration = ServiceAgreementSetting::findOrFail(1);
+        $checks = $builder->reviewChecks($record, $draft, $builder->fees($record, $draft['costs']),
+            $builder->agentIsReady($agent) && $this->signature($agent) !== null, $this->guideAvailable($configuration));
+        $missing = array_keys(array_filter($checks, fn ($value) => ! $value));
+        if ($missing !== []) {
+            throw ValidationException::withMessages(['review' => array_map(fn ($item) => 'Review required: '.$item, $missing)]);
+        }
+    }
+
+    private function guideAvailable(ServiceAgreementSetting $configuration): bool
+    {
+        return $configuration->guide_path
+            ? Storage::disk('local')->exists($configuration->guide_path)
+            : is_file($configuration->bundledGuide());
     }
 
     private function parties(Request $request, ServiceAgreementBuilder $builder): array

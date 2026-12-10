@@ -107,4 +107,23 @@ class ServiceAgreementBuilder
         return $instalments !== [] && array_sum(array_column($instalments, 'professional_cents')) === $fees['total']
             && array_sum(array_column($instalments, 'disbursement_cents')) === $fees['disbursements'];
     }
+
+    public function reviewChecks(Application $record, array $draft, array $fees, bool $hasSignature, bool $hasGuide): array
+    {
+        $client = $record->client;
+        $agent = MigrationAgent::find($draft['agent_id'] ?? null);
+
+        return [
+            'Client name, date of birth, email and residential address' => $client
+                && filled($client->first_name) && filled($client->surname) && $client->dob
+                && filter_var($client->email, FILTER_VALIDATE_EMAIL) && filled($this->address($record)),
+            'Registered agent, MARN and email' => $agent && filled($agent->name)
+                && filled($agent->registration_number) && filter_var($agent->email, FILTER_VALIDATE_EMAIL),
+            'At least one selected service' => collect($draft['scope'] ?? [])->contains(fn ($line) => !empty($line['included'])),
+            'OMARA Consumer Guide available' => $hasGuide,
+            'Services and selected cost lines available' => $record->services()->exists() && $fees['missing'] === [],
+            'Payment schedule matches current fees' => $this->allocated($draft['instalments'] ?? [], $fees),
+            'Agent signature image available' => $hasSignature,
+        ];
+    }
 }

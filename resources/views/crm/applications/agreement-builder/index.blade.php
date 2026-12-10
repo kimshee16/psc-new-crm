@@ -68,6 +68,18 @@
             <input type="hidden" name="stage" value="{{ $stage }}">
             <input type="hidden" name="revision" value="{{ old('revision', $agreement->revision) }}">
             <h2 class="text-lg font-bold">{{ \App\Models\ServiceAgreement::STAGES[$stage] }}</h2>
+            @if($reviewChecks)
+                <section class="rounded-md border border-slate-200 bg-slate-50 p-4" aria-labelledby="agreement-checks">
+                    <h3 id="agreement-checks" class="font-bold">Agreement readiness</h3>
+                    <ul class="mt-2 space-y-1 text-sm">
+                        @foreach($reviewChecks as $label => $ready)
+                            <li><strong class="{{ $ready ? 'text-emerald-800' : 'text-red-700' }}">{{ $ready ? 'Ready' : 'Needs attention' }}</strong> &middot; {{ $label }}</li>
+                        @endforeach
+                        <li><strong>Pending</strong> &middot; Client signature</li>
+                    </ul>
+                    <p class="mt-2 text-sm text-slate-600">Review the approved clauses for the Consumer Guide statement, file handling, and refund terms.</p>
+                </section>
+            @endif
             @include('crm.applications.agreement-builder.stage-'.$stage)
             <div class="flex flex-wrap justify-between gap-2 border-t border-slate-200 pt-4">
                 @if($stage > 1)
