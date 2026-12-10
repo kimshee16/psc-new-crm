@@ -15,7 +15,7 @@ class ServiceAgreementSetting extends Model
 
     public const DEFAULTS = [
         'subject' => 'Your Service Agreement - {subclass} - Progress Study Consultancy',
-        'message' => "Hi {client_name},\n\nPlease review and sign your Service Agreement through the DocuSign link. We have attached the OMARA Consumer Guide for you to keep. Once the agreement is signed, we will send your invoice.",
+        'message' => "Hi {client_name},\n\nPlease review and sign your Service Agreement through the DocuSign link. We have attached the OMARA Consumer Guide for you to keep.",
         'expiry_days' => 14,
         'reminder_days' => 3,
         'costs' => [

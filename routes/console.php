@@ -66,3 +66,29 @@ Artisan::command('docusign:sandbox-check {--consent-url : Print the one-time san
 
     return 0;
 })->purpose('Verify PSC CRM access to the DocuSign sandbox');
+
+Artisan::command('docusign:sync-agreements', function (\App\Support\PSC\ServiceAgreementSigning $signing) {
+    if (! app(\App\Services\DocuSignSandbox::class)->configured()) {
+        return 0;
+    }
+
+    $failed = 0;
+    \App\Models\ServiceAgreement::where('status', 'Sent')->whereNotNull('envelope_id')
+        ->eachById(function ($candidate) use ($signing, &$failed): void {
+            try {
+                DB::transaction(function () use ($candidate, $signing): void {
+                    $agreement = \App\Models\ServiceAgreement::whereKey($candidate->id)->lockForUpdate()->first();
+                    if ($agreement?->status === 'Sent') {
+                        $signing->sync($agreement);
+                    }
+                });
+            } catch (RuntimeException) {
+                $failed++;
+                $this->error('Unable to sync agreement '.$candidate->id.'. The next run will retry.');
+            }
+        });
+
+    return $failed === 0 ? 0 : 1;
+})->purpose('Sync sent service agreements and file completed documents');
+
+Schedule::command('docusign:sync-agreements')->everyFifteenMinutes()->withoutOverlapping();

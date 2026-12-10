@@ -27,6 +27,8 @@
                 <x-record-notes :stored="$application->notes" :panel-record="$application" module="applications" :record-id="$application->id" :editable="true" />
             @elseif ($activeTab === 'forms' && $application->category === 'Study')
                 @include('crm.applications.study-intake')
+            @elseif ($activeTab === 'primary-files')
+                @include('crm.applications.agreement-builder.primary-files')
             @elseif ($activeTab === 'services')
                 @include('crm.applications.services', ['canEditServices' => $access->allows(auth()->user(), 'applications', 'edit')])
             @elseif ($activeTab === 'nominations' && $nominations !== null)

@@ -21,7 +21,37 @@ class DocuSignSandbox
 
     public function verifyConnection(): void
     {
-        $account = $this->setting('account_id');
+        $this->api('GET', '');
+    }
+
+    public function configured(): bool
+    {
+        return collect(['integration_key', 'user_id', 'account_id', 'private_key'])
+            ->every(fn (string $setting) => filled(config('services.docusign_sandbox.'.$setting)));
+    }
+
+    public function api(string $method, string $path, array $data = []): \Illuminate\Http\Client\Response
+    {
+        $root = 'https://demo.docusign.net/restapi/v2.1/accounts/'.rawurlencode($this->setting('account_id'));
+        $response = Http::withToken($this->token())->withoutRedirecting()->timeout(30)
+            ->send($method, $root.$path, $method === 'GET' ? ['query' => $data] : ['json' => $data]);
+        if (! $response->successful()) {
+            $code = $response->json('errorCode');
+            $suffix = is_string($code) && preg_match('/^[A-Z_0-9]+$/D', $code) ? ' ('.$code.')' : '';
+            throw new RuntimeException('DocuSign sandbox rejected the request'.$suffix.'.');
+        }
+
+        return $response;
+    }
+
+    private ?string $accessToken = null;
+
+    private function token(): string
+    {
+        if ($this->accessToken !== null) {
+            return $this->accessToken;
+        }
+
         $response = Http::asForm()->acceptJson()->withoutRedirecting()->timeout(15)
             ->post(self::AUTH_URL.'/oauth/token', [
                 'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer',
@@ -37,12 +67,7 @@ class DocuSignSandbox
             throw new RuntimeException('Sandbox authentication failed. Check the integration key, user ID, and RSA key pair.');
         }
 
-        $response = Http::withToken($token)->acceptJson()->withoutRedirecting()->timeout(15)
-            ->get('https://demo.docusign.net/restapi/v2.1/accounts/'.rawurlencode($account));
-
-        if (! $response->successful()) {
-            throw new RuntimeException('Sandbox authentication succeeded, but the account could not be read. Check the account ID and user permissions.');
-        }
+        return $this->accessToken = $token;
     }
 
     private function assertion(): string

@@ -28,6 +28,25 @@
         </label>
     </div>
 </div>
+@if($requiresGuardian)
+    <fieldset class="grid gap-3 rounded-md bg-slate-50 p-4 sm:grid-cols-3">
+        <legend class="font-bold">Who signs for the principal client</legend>
+        <label class="text-sm font-semibold">Guardian full name
+            <input class="{{ $input }}" name="guardian[name]" required maxlength="150" value="{{ old('guardian.name', $draft['guardian']['name'] ?? '') }}">
+        </label>
+        <label class="text-sm font-semibold">Capacity
+            <select class="{{ $input }}" name="guardian[capacity]" required>
+                <option value="">Select capacity</option>
+                @foreach(['Parent', 'Legal Guardian'] as $capacity)
+                    <option @selected(old('guardian.capacity', $draft['guardian']['capacity'] ?? '') === $capacity)>{{ $capacity }}</option>
+                @endforeach
+            </select>
+        </label>
+        <label class="text-sm font-semibold">Guardian email
+            <input class="{{ $input }}" name="guardian[email]" type="email" required maxlength="254" value="{{ old('guardian.email', $draft['guardian']['email'] ?? '') }}">
+        </label>
+    </fieldset>
+@endif
 <section class="space-y-2" data-draft-list>
     <h3 class="font-bold">Dependants</h3>
     <div data-draft-rows class="space-y-2">

@@ -68,16 +68,24 @@
             </tbody>
         </table>
     </section>
-    <section class="grid gap-4 border-t border-slate-200 pt-3 sm:grid-cols-2">
+    <section class="signature-block grid gap-4 border-t border-slate-200 pt-3 sm:grid-cols-2">
         <div>
             <h4 class="font-bold">Agent signature</h4>
             @if($signature)<img src="{{ $signature }}" alt="Stored signature for {{ $agent->name }}" class="my-2 max-h-20 max-w-40 object-contain">@endif
             <p>{{ $agent?->name }} &middot; {{ $agent?->registration_number }}</p>
-            <p class="text-slate-500">Signature date applied when sent.</p>
+            <p class="text-slate-500">{{ $signingDate ?? 'Signature date applied when sent.' }}</p>
         </div>
         <div>
-            <h4 class="font-bold">Client signature</h4>
-            <p class="text-slate-500">Signature and date pending.</p>
+            <h4 class="font-bold">{{ !empty($draft['guardian']) ? 'Guardian signature' : 'Client signature' }}</h4>
+            @if(!empty($draft['guardian']))
+                <p>{{ $draft['guardian']['name'] }} &middot; {{ $draft['guardian']['capacity'] }} &middot; {{ $draft['guardian']['email'] }}</p>
+            @endif
+            @if(isset($signingDate))
+                <p class="signature-field">Sign here</p>
+                <p class="signature-field">Date signed</p>
+            @else
+                <p class="text-slate-500">Signature and date pending.</p>
+            @endif
             @if(collect($draft['dependants'])->contains(fn ($dependant) => !empty($dependant['minor'])))
                 <p class="text-slate-500">Signer capacity required.</p>
             @endif

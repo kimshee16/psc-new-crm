@@ -7,13 +7,17 @@ use App\Models\MigrationAgent;
 use App\Models\ServiceAgreement;
 use App\Models\ServiceAgreementSetting;
 use App\Models\ServiceAgreementTemplate;
+use App\Services\DocuSignSandbox;
 use App\Support\PSC\ServiceAgreementBuilder;
+use App\Support\PSC\ServiceAgreementSigning;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Http\Client\ConnectionException;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
 class ServiceAgreementBuilderController extends Controller
@@ -22,10 +26,12 @@ class ServiceAgreementBuilderController extends Controller
     {
         $record = $this->application($request, $application);
         $template = ServiceAgreementTemplate::defaultFor($record->category, $record->application_workflow_id);
-        $agreement = $this->active($record);
+        $agreement = $this->active($record) ?? ServiceAgreement::where('application_id', $record->id)->latest('version')->first();
         abort_if($agreement && (int) $agreement->client_id !== (int) $record->client_id, 409, 'The client on this application has changed.');
         $problem = $agreement ? [] : $builder->problems($record, $template);
-        $stage = $agreement ? max(1, min($request->integer('stage', $agreement->stage), $agreement->stage)) : 1;
+        $stage = $agreement && $agreement->status !== 'Draft'
+            ? 6
+            : ($agreement ? max(1, min($request->integer('stage', $agreement->stage), $agreement->stage)) : 1);
         $draft = $agreement?->draft ?? [];
         $agents = MigrationAgent::orderBy('first_name')->orderBy('last_name')->get()
             ->filter(fn (MigrationAgent $agent) => $builder->agentIsReady($agent))->keyBy('id');
@@ -41,6 +47,8 @@ class ServiceAgreementBuilderController extends Controller
             'signature' => $signature,
             'subtype' => $builder->subtype($record), 'address' => $builder->address($record),
             'fees' => $fees,
+            'requiresGuardian' => $this->requiresGuardian($record),
+            'signingAvailable' => app(DocuSignSandbox::class)->configured(),
             'reviewChecks' => $agreement && $stage >= 5
                 ? $builder->reviewChecks($record, $draft, $fees, $signature !== null, $this->guideAvailable($configuration))
                 : [],
@@ -85,10 +93,11 @@ class ServiceAgreementBuilderController extends Controller
         $form = $request->validate([
             'stage' => ['required', 'integer', 'between:1,6'],
             'revision' => ['required', 'integer', 'min:1'],
-            'action' => ['nullable', Rule::in(['continue', 'reset', 'switch'])],
+            'action' => ['nullable', Rule::in(['continue', 'reset', 'switch', 'send'])],
         ]);
         $stage = (int) $form['stage'];
         $action = $form['action'] ?? 'continue';
+        abort_if($action === 'send' && $stage !== 6, 422);
         DB::transaction(function () use ($request, $application, $builder, $stage, $action, $form): void {
             $record = $this->application($request, $application, lock: true);
             $agreement = $this->active($record) ?? abort(404);
@@ -112,7 +121,7 @@ class ServiceAgreementBuilderController extends Controller
                     $this->validateReview($record, $builder, $draft);
                 }
                 $updates = match ($stage) {
-                    1 => $this->parties($request, $builder),
+                    1 => $this->parties($request, $builder, $record),
                     2 => $this->scope($request),
                     3 => $this->costs($request, $builder, $record, $draft['costs']),
                     4 => $this->instalments($request, $builder, $record, $draft),
@@ -121,12 +130,122 @@ class ServiceAgreementBuilderController extends Controller
                 };
                 $draft = $updates + $draft;
             }
+            if ($action === 'send') {
+                $this->sendForSignature($record, $agreement, $builder, $draft, $request);
+                return;
+            }
             $agreement->update(['draft' => $draft, 'stage' => $next, 'revision' => $agreement->revision + 1]);
             $agreement->log($stage === 5 ? 'reviewed' : 'edited', $request->user(), ServiceAgreement::STAGES[$stage]);
         });
 
         return $this->back($application, $action === 'continue' ? min(6, $stage + 1) : $stage)
-            ->with('success', 'Agreement draft saved.');
+            ->with('success', $action === 'send' ? 'Agreement sent for signature.' : 'Agreement draft saved.');
+    }
+
+    private function requiresGuardian(Application $record): bool
+    {
+        return $record->client?->dob && $record->client->dob->diffInYears(today('Australia/Sydney')) < 18;
+    }
+
+    private function sendForSignature(Application $record, ServiceAgreement $agreement, ServiceAgreementBuilder $builder, array $draft, Request $request): void
+    {
+        $signing = app(ServiceAgreementSigning::class);
+        $signer = $signing->signer($record, $draft);
+        if (empty($signer['name']) || ! filter_var($signer['email'] ?? '', FILTER_VALIDATE_EMAIL)) {
+            throw ValidationException::withMessages(['signer' => 'Check the signer in Stage 1 before sending. A minor client needs a parent or legal guardian.']);
+        }
+        $agent = MigrationAgent::findOrFail($draft['agent_id']);
+        $fees = $builder->fees($record, $draft['costs']);
+        $preview = [
+            'agent' => $agent,
+            'agents' => MigrationAgent::findMany($draft['other_agents'])->keyBy('id'),
+            'signature' => $this->signature($agent),
+            'subtype' => $builder->subtype($record),
+            'address' => $builder->address($record),
+            'fees' => $fees,
+        ];
+        try {
+            $id = $signing->send($record, $agreement, $draft, $preview);
+        } catch (ConnectionException) {
+            throw ValidationException::withMessages(['delivery' => 'DocuSign did not respond. Retry this draft to recover or send its envelope.']);
+        } catch (RuntimeException $exception) {
+            throw ValidationException::withMessages(['delivery' => $exception->getMessage()]);
+        }
+
+        $agreement->update([
+            'status' => 'Sent', 'envelope_id' => $id, 'draft' => $draft, 'stage' => 6,
+            'revision' => $agreement->revision + 1,
+            'delivery' => ['signer' => $signer, 'fees' => $fees, 'sent_at' => now()->toISOString(), 'sent_by' => $request->user()->id],
+        ]);
+        $agreement->log('sent', $request->user());
+    }
+
+    public function manage(Request $request, int $application, ServiceAgreementSigning $signing): RedirectResponse
+    {
+        $data = $request->validate([
+            'action' => ['required', Rule::in(['sync', 'remind', 'void', 'copy'])],
+            'reason' => ['required_if:action,void', 'nullable', Rule::in([
+                'Fee or scope changed', 'Client details corrected', 'Payment schedule changed', 'Sent in error',
+            ])],
+        ]);
+        try {
+            $stage = DB::transaction(function () use ($request, $application, $signing, $data): int {
+                $record = $this->application($request, $application, lock: true);
+                $agreement = ServiceAgreement::where('application_id', $record->id)->latest('version')->firstOrFail();
+                abort_unless((int) $agreement->client_id === (int) $record->client_id, 409);
+
+                if ($data['action'] === 'copy') {
+                    abort_unless(in_array($agreement->status, ['Declined', 'Expired', 'Voided'], true), 409);
+                    return $this->copyDraft($agreement, $request);
+                }
+
+                abort_unless($agreement->status === 'Sent' && $agreement->envelope_id, 409);
+                $signing->sync($agreement, $request->user());
+                if ($agreement->status !== 'Sent') {
+                    return 6;
+                }
+                if ($data['action'] === 'remind') {
+                    $signing->remind($agreement);
+                    $agreement->log('reminded', $request->user());
+                }
+                if ($data['action'] === 'void') {
+                    $signing->void($agreement, $data['reason']);
+                    $agreement->update(['status' => 'Voided']);
+                    $agreement->log('voided', $request->user(), $data['reason']);
+
+                    return $this->copyDraft($agreement, $request);
+                }
+                return 6;
+            });
+        } catch (ConnectionException) {
+            return $this->back($application, 6)->withErrors(['delivery' => 'DocuSign did not respond. Try refreshing the envelope status.']);
+        } catch (RuntimeException $exception) {
+            if ($exception instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface) {
+                throw $exception;
+            }
+
+            return $this->back($application, 6)->withErrors(['delivery' => $exception->getMessage()]);
+        }
+
+        return $this->back($application, $stage);
+    }
+
+    public function download(Request $request, int $application, int $agreement, string $file, ServiceAgreementSigning $signing): Response
+    {
+        $record = $this->application($request, $application);
+        $version = ServiceAgreement::where('application_id', $record->id)
+            ->where('client_id', $record->client_id)->where('status', 'Signed')->findOrFail($agreement);
+
+        return Storage::disk('local')->download($signing->filePath($version, $file), $file.'.pdf');
+    }
+
+    private function copyDraft(ServiceAgreement $agreement, Request $request): int
+    {
+        $copy = $agreement->replicate(['envelope_id', 'delivery']);
+        $copy->fill(['status' => 'Draft', 'version' => $agreement->version + 1, 'stage' => 1, 'revision' => 1])->save();
+        $copy->log('created', $request->user(), 'Copied from version '.$agreement->version);
+
+        return 1;
     }
 
     private function validateReview(Application $record, ServiceAgreementBuilder $builder, array $draft): void
@@ -148,7 +267,7 @@ class ServiceAgreementBuilderController extends Controller
             : is_file($configuration->bundledGuide());
     }
 
-    private function parties(Request $request, ServiceAgreementBuilder $builder): array
+    private function parties(Request $request, ServiceAgreementBuilder $builder, Application $record): array
     {
         $data = $request->validate([
             'agent_id' => ['required', 'integer'],
@@ -167,7 +286,16 @@ class ServiceAgreementBuilderController extends Controller
             }
         }
 
+        $guardian = $this->requiresGuardian($record)
+            ? $request->validate([
+                'guardian.name' => ['required', 'string', 'max:150'],
+                'guardian.email' => ['required', 'email:rfc', 'max:254'],
+                'guardian.capacity' => ['required', Rule::in(['Parent', 'Legal Guardian'])],
+            ])['guardian']
+            : null;
+
         return [
+            'guardian' => $guardian,
             'agent_id' => (int) $data['agent_id'], 'other_agents' => array_map('intval', $data['other_agents'] ?? []),
             'dependants' => array_values(array_filter($data['dependants'] ?? [], fn ($row) => filled($row['name'] ?? null))),
         ];
@@ -271,6 +399,10 @@ class ServiceAgreementBuilderController extends Controller
 
     private function application(Request $request, int $id, bool $lock = false): Application
     {
+        if ($lock) {
+            abort_unless(app(\App\Support\PSC\CrmAccess::class)->allows($request->user(), 'applications', 'edit'), 403);
+        }
+
         return Application::assignedTo($request->user())->whereIn('category', array_keys(ServiceAgreementTemplate::TYPES))
             ->with(['client', 'workflow', 'migrationAgent.migrationAgentDetails'])
             ->when($lock, fn ($query) => $query->lockForUpdate())->findOrFail($id);

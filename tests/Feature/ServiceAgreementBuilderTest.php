@@ -10,6 +10,8 @@ use App\Models\ServiceAgreement;
 use App\Models\ServiceAgreementTemplate;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -76,5 +78,76 @@ class ServiceAgreementBuilderTest extends TestCase
         $this->assertSame('Draft', $agreement->fresh()->status);
         $this->assertSame('Test draft', $agreement->fresh()->draft['email']['subject']);
         $this->assertDatabaseHas('service_agreement_events', ['service_agreement_id' => $agreement->id, 'event' => 'reviewed']);
+
+        $opensslConfig = tempnam(sys_get_temp_dir(), 'psc-openssl-');
+        file_put_contents($opensslConfig, "[req]\ndistinguished_name = req_dn\n[req_dn]\n");
+        try {
+            $key = openssl_pkey_new(['private_key_bits' => 2048, 'config' => $opensslConfig]);
+            $this->assertTrue(openssl_pkey_export($key, $privateKey, null, ['config' => $opensslConfig]));
+        } finally {
+            unlink($opensslConfig);
+        }
+        config(['services.docusign_sandbox' => [
+            'integration_key' => 'fixture-integration', 'account_id' => 'fixture-account',
+            'user_id' => 'fixture-user', 'private_key' => $privateKey,
+        ]]);
+        $envelope = 'aaaaaaaa-1111-2222-3333-444444444444';
+        $api = 'https://demo.docusign.net/restapi/v2.1/accounts/fixture-account/envelopes';
+        $remoteStatus = 'sent';
+        Http::preventStrayRequests();
+        Http::fake(function (Request $request) use ($api, $envelope, &$remoteStatus) {
+            if ($request->url() === 'https://account-d.docusign.com/oauth/token') {
+                return Http::response(['access_token' => 'test-sandbox-token']);
+            }
+            if ($request->url() === $api && $request->method() === 'POST') {
+                $this->assertSame('guardian@example.test', $request['recipients']['signers'][0]['email']);
+                $this->assertSame('sent', $request['status']);
+                $this->assertCount(2, $request['documents']);
+                $pdf = base64_decode($request['documents'][0]['documentBase64'], true);
+                $this->assertStringStartsWith('%PDF-', $pdf);
+                if ($output = getenv('PSC_UAT_PDF')) {
+                    file_put_contents($output, $pdf);
+                }
+                return Http::response(['envelopeId' => $envelope], 201);
+            }
+            if ($request->url() === "$api/$envelope" && $request->method() === 'PUT') {
+                $this->assertSame('voided', $request['status']);
+                $remoteStatus = 'voided';
+
+                return Http::response();
+            }
+            if ($request->url() === "$api/$envelope") {
+                return Http::response(['status' => $remoteStatus, 'completedDateTime' => now()->toISOString()]);
+            }
+            if (in_array($request->url(), ["$api/$envelope/documents/1", "$api/$envelope/documents/certificate"], true)) {
+                return Http::response('%PDF-1.4 signed fixture');
+            }
+        });
+        $client->update(['dob' => '2020-01-01']);
+        $this->patch($update, ['stage' => 1, 'revision' => 7, 'agent_id' => $agent->id])
+            ->assertSessionHasErrors(['guardian.name', 'guardian.email', 'guardian.capacity']);
+        $this->patch($update, ['stage' => 1, 'revision' => 7, 'agent_id' => $agent->id,
+            'guardian' => ['name' => 'Jane Fixture', 'email' => 'guardian@example.test', 'capacity' => 'Legal Guardian']])
+            ->assertSessionHasNoErrors();
+        $this->patch($update, ['stage' => 2, 'revision' => 8, 'scope' => [['text' => 'Scoped advice', 'included' => '1']]])->assertSessionHasNoErrors();
+        $this->patch($update, ['stage' => 3, 'revision' => 9, 'included' => [0, 3]])->assertSessionHasNoErrors();
+        $this->patch($update, array_replace($payment, ['revision' => 10]))->assertSessionHasNoErrors();
+        $this->patch($update, ['stage' => 5, 'revision' => 11])->assertSessionHasNoErrors();
+        $this->get($page.'?stage=6')->assertOk()->assertSee('guardian@example.test')->assertSee('Send for signature');
+        $form = ['stage' => 6, 'revision' => 12, 'action' => 'send', 'subject' => 'UAT fixture', 'message' => 'Sandbox fixture'];
+        $this->patch($update, $form)->assertRedirect($page.'?stage=6')->assertSessionHasNoErrors();
+        $this->assertSame('Sent', $agreement->fresh()->status);
+        $this->assertSame($envelope, $agreement->fresh()->envelope_id);
+        $this->patch($update, $form)->assertConflict();
+
+        $remoteStatus = 'completed';
+        $manage = route('applications.agreement.builder.delivery', $application);
+        $this->post($manage, ['action' => 'sync'])->assertRedirect($page.'?stage=6')->assertSessionHasNoErrors();
+        $this->assertSame('Signed', $agreement->fresh()->status);
+        $this->get($page)->assertOk()->assertSee('Signed PDF')->assertSee('Certificate');
+        $this->get(route('applications.agreement.builder.download', [$application, $agreement, 'signed-agreement']))
+            ->assertOk()->assertDownload('signed-agreement.pdf');
+        $this->post($manage, ['action' => 'void', 'reason' => 'Sent in error'])->assertConflict();
+
     }
 }

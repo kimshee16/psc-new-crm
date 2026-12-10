@@ -46,6 +46,8 @@
             </form>
         @endif
     </section>
+@elseif($agreement->status !== 'Draft')
+    @include('crm.applications.agreement-builder.delivery')
 @else
     <div class="grid items-start gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
         <nav aria-label="Agreement stages" class="rounded-lg border border-slate-200 bg-white p-3">
@@ -85,7 +87,10 @@
                 @if($stage > 1)
                     <a class="{{ $secondary }}" href="{{ $url }}?stage={{ $stage - 1 }}">Back</a>
                 @endif
-                <button class="{{ $primary }} ml-auto" type="submit" name="action" value="continue" data-continue>{{ $stage < 6 ? 'Save and continue' : 'Save email draft' }}</button>
+                @if($stage === 6 && $signingAvailable)
+                    <button class="{{ $primary }}" type="submit" name="action" value="send">{{ $agreement->version === 1 ? 'Send for signature' : 'Send Version '.$agreement->version.' for signature' }}</button>
+                @endif
+                <button class="{{ $stage === 6 ? $secondary : $primary }} ml-auto" type="submit" name="action" value="continue" data-continue>{{ $stage < 6 ? 'Save and continue' : 'Save email draft' }}</button>
             </div>
         </form>
     </div>

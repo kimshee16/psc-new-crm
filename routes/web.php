@@ -119,6 +119,11 @@ $registerRoutes = function () {
             ->whereNumber('application')->name('applications.agreement.builder.store');
         Route::patch('/applications/{application}/service-agreement', [\App\Http\Controllers\ServiceAgreementBuilderController::class, 'save'])
             ->whereNumber('application')->name('applications.agreement.builder.update');
+        Route::post('/applications/{application}/service-agreement/delivery', [\App\Http\Controllers\ServiceAgreementBuilderController::class, 'manage'])
+            ->whereNumber('application')->name('applications.agreement.builder.delivery');
+        Route::get('/applications/{application}/service-agreement/{agreement}/files/{file}', [\App\Http\Controllers\ServiceAgreementBuilderController::class, 'download'])
+            ->whereNumber(['application', 'agreement'])->whereIn('file', ['signed-agreement', 'completion-certificate'])
+            ->name('applications.agreement.builder.download');
         Route::post('/applications/{application}/study-intake', [StudyIntakeController::class, 'send'])
             ->whereNumber('application')->middleware('throttle:5,1')->name('applications.study-intake.send');
         Route::post('/applications/{application}/study-forms', [StudyIntakeController::class, 'prepare'])

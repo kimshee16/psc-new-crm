@@ -11,12 +11,12 @@ class ServiceAgreement extends Model
     public const STAGES = [1 => 'Parties', 'Scope of services', 'Fees', 'Payment schedule', 'Review', 'Send for signature'];
 
     protected $fillable = [
-        'application_id', 'client_id', 'service_agreement_template_version_id', 'version', 'revision', 'stage', 'status', 'draft',
+        'application_id', 'client_id', 'service_agreement_template_version_id', 'version', 'revision', 'stage', 'status', 'draft', 'envelope_id', 'delivery',
     ];
 
     protected function casts(): array
     {
-        return ['draft' => 'encrypted:array', 'stage' => 'integer', 'revision' => 'integer', 'version' => 'integer'];
+        return ['draft' => 'encrypted:array', 'delivery' => 'encrypted:array', 'stage' => 'integer', 'revision' => 'integer', 'version' => 'integer'];
     }
 
     public function templateVersion(): BelongsTo
@@ -24,10 +24,10 @@ class ServiceAgreement extends Model
         return $this->belongsTo(ServiceAgreementTemplateVersion::class, 'service_agreement_template_version_id');
     }
 
-    public function log(string $event, User $user, ?string $detail = null): void
+    public function log(string $event, ?User $user, ?string $detail = null): void
     {
         DB::table('service_agreement_events')->insert([
-            'service_agreement_id' => $this->id, 'user_id' => $user->id, 'event' => $event,
+            'service_agreement_id' => $this->id, 'user_id' => $user?->id, 'event' => $event,
             'detail' => $detail, 'created_at' => now(),
         ]);
     }
