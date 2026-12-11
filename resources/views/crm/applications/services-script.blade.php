@@ -21,6 +21,9 @@
     }
 
     const amount = form.elements.amount;
+    const agentVariation = form.elements.agent_fee_variation;
+    const agentFees = @js($agentFees);
+    const agentVariationField = form.querySelector('[data-agent-variation-field]');
     const screenshot = form.elements.screenshot;
     const error = form.querySelector('[role="alert"]');
     const submit = form.querySelector('[type="submit"]');
@@ -43,6 +46,21 @@
 
     function isCustomCost() {
         return type.value.startsWith('cost-');
+    }
+
+    function loadAgentFees() {
+        const historical = row?.type === 'agent' ? row.details.agent_fee_variation : null;
+        const names = agentFees.variations.map(fee => fee.name);
+        if (historical && !names.includes(historical)) names.push(historical);
+        agentVariation.replaceChildren(new Option('Default fee', ''), ...names.map(name => new Option(name, name)));
+        agentVariation.value = historical ?? '';
+        agentVariationField.classList.toggle('hidden', names.length === 0);
+    }
+
+    function prefillAgentAmount() {
+        const selected = agentFees.variations.find(fee => fee.name === agentVariation.value);
+        const cents = selected ? selected.amount : agentFees.amount;
+        amount.value = cents == null ? '' : (cents / 100).toFixed(2);
     }
 
     function render() {
@@ -125,6 +143,7 @@
             renamedOption = null;
         }
         form.reset();
+        loadAgentFees();
         chooseFees();
         if (row) {
             const current = [...type.options].find(item => item.value === row.type);
@@ -195,6 +214,7 @@
     });
     dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
     form.addEventListener('input', render);
+    agentVariation.addEventListener('change', prefillAgentAmount);
     type.addEventListener('change', () => {
         const sameType = row?.type === type.value;
         quantity.value = sameType ? row.details.quantity ?? 1 : 1;
@@ -206,6 +226,7 @@
         loadGst();
         const preset = configuredCosts[type.value]?.amount;
         amount.value = sameType ? row.details.amount ?? '' : isCustomCost() && preset != null ? (preset / 100).toFixed(2) : '';
+        if (type.value === 'agent' && !sameType) prefillAgentAmount();
         render();
     });
     dialog.querySelectorAll('[data-duration-step]').forEach(button => {

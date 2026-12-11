@@ -34,6 +34,13 @@
                 'description' => 'Manage Professional fees and third-party costs.',
                 'count' => $serviceCostCount,
             ],
+            ...(auth()->user()->account_type === 'Super Admin' ? [[
+                'id' => 'agent-fees',
+                'label' => 'Agent Fees',
+                'description' => 'Set default fees for application types, subtypes and variations.',
+                'url' => route('configuration.agent-fees'),
+                'count' => null,
+            ]] : []),
             [
                 'id' => 'service-agreements',
                 'label' => 'Service Agreements',

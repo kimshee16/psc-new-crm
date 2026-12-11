@@ -187,6 +187,8 @@ $registerRoutes = function () {
         Route::patch('/holidays/{holiday}/cancel', [HolidaysController::class, 'cancel'])->name('holidays.cancel');
 
         Route::get('/configuration', [ConfigurationController::class, 'index'])->name('configuration');
+        Route::get('/configuration/agent-fees', [\App\Http\Controllers\AgentFeeConfigurationController::class, 'show'])->name('configuration.agent-fees');
+        Route::patch('/configuration/agent-fees', [\App\Http\Controllers\AgentFeeConfigurationController::class, 'update'])->name('configuration.agent-fees.update');
         Route::get('/configuration/service-agreements', [\App\Http\Controllers\ServiceAgreementConfigurationController::class, 'index'])->name('configuration.service-agreements');
         Route::post('/configuration/service-agreements/templates', [\App\Http\Controllers\ServiceAgreementConfigurationController::class, 'saveTemplate'])->name('configuration.service-agreements.store');
         Route::patch('/configuration/service-agreements/templates/{template}', [\App\Http\Controllers\ServiceAgreementConfigurationController::class, 'saveTemplate'])->whereNumber('template')->name('configuration.service-agreements.update');

@@ -79,6 +79,7 @@
     @php
         $inputClass = 'mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm';
         $buttonClass = 'rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold';
+        $agentFees = \App\Models\AgentFeeSetting::forApplication($application);
         $costGroups = \App\Models\ServiceCost::query()->orderBy('id')->get()->groupBy('group');
         $configuredCosts = $costGroups->flatten(1)->mapWithKeys(fn ($cost) => [
             $cost->key ?? 'cost-'.$cost->id => ['amount' => $cost->amount_cents, 'required' => $cost->description_required, 'gst' => $cost->gst_enabled],
@@ -150,6 +151,11 @@
             <fieldset data-service-types="oshc agent other cost government" hidden>
                 <label class="block text-sm font-semibold"><span data-amount-label>Amount (AUD)</span>
                     <input type="number" name="amount" step="0.01" min="0" max="999999999.99" required class="{{ $inputClass }}">
+                </label>
+            </fieldset>
+            <fieldset data-service-types="agent" hidden>
+                <label data-agent-variation-field class="block text-sm font-semibold">Fee variation
+                    <select class="{{ $inputClass }}" name="agent_fee_variation"></select>
                 </label>
             </fieldset>
             <fieldset data-service-types="oshc" hidden class="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4">

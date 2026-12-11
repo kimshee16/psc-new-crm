@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Application;
+use App\Models\AgentFeeSetting;
 use App\Models\ApplicationService;
 use App\Models\ServiceCost;
 use App\Models\ServiceAgreementTemplate;
@@ -47,7 +48,7 @@ class ApplicationServicesController extends Controller
                         'ends' => ['required', 'date_format:Y-m-d', 'after_or_equal:starts'],
                         'amount' => $money,
                     ],
-                    'agent' => ['amount' => $money],
+                    'agent' => ['amount' => $money, 'agent_fee_variation' => ['nullable', 'string', 'max:100']],
                     'government' => ['amount' => $money, 'name' => ['required', 'string', 'max:150']],
                     'other' => ['amount' => $money, 'description' => ['required', 'string', 'max:2000']],
                     'translation', 'afp' => ['quantity' => ['required', 'integer', 'min:1', 'max:999']],
@@ -95,6 +96,15 @@ class ApplicationServicesController extends Controller
                     $details['name'] = $cost?->name ?? $row->serviceName();
                     $details['description_required'] = $requiresDescription;
                     $details['cost_id'] = $matches[1];
+                    $total = (int) round((float) $details['amount'] * 100);
+                } elseif ($type === 'agent') {
+                    $variation = $details['agent_fee_variation'] ?? null;
+                    $savedVariation = $sameService ? ($row->details['agent_fee_variation'] ?? null) : null;
+                    if ($variation !== null && $variation !== $savedVariation
+                        && ! in_array($variation, array_column(AgentFeeSetting::forApplication($record)['variations'], 'name'), true)) {
+                        throw ValidationException::withMessages(['agent_fee_variation' => 'Select an available agent fee variation.']);
+                    }
+                    $details['name'] = ApplicationService::TYPES['agent'].($variation === null ? '' : ' · '.$variation);
                     $total = (int) round((float) $details['amount'] * 100);
                 } elseif ($type === 'visa') {
                     [$details, $total] = $this->visaDetails($details, $row);
